@@ -7,6 +7,7 @@ import { pushKey, supportedEndpoint, deliver } from '@/lib/push'
 export const preferredRegion = 'sin1'
 const payload = z.object({
   op: z.enum(['save', 'test', 'remove']),
+  userId: z.string().optional(),
   endpoint: z.string().max(2048).refine(supportedEndpoint),
   keys: z.object({
     auth: z.string().regex(/^[\w-]{22}$/),
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   if (!me) return error(401)
   const parsed = payload.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return error(400)
+  if (parsed.data.userId && parsed.data.userId !== me.userId)
+    return error(403)
   const { op, endpoint, keys, preferences } = parsed.data
   const where = { profileId: me.id, endpoint, ...keys }
   if (op === 'remove') {

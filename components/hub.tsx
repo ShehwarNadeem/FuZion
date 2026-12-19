@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Copy,
   Gamepad2,
-  Pin,
   Compass,
   PanelLeftClose,
   PanelLeftOpen,
@@ -66,6 +65,13 @@ import { Integrations } from './integrations'
 import { sound } from '@/lib/sound'
 import { DeviceWelcome } from './permissions'
 import { Call, IncomingCall, Session } from './call'
+import { groupChats } from '@/lib/chat-groups'
+import {
+  ChatMenu,
+  GroupHeading,
+  useChatPrefs,
+  type Organization,
+} from './chat-groups'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
 type Panel = 'discover' | 'request' | 'create' | 'join' | 'requests' | 'invite'
@@ -174,28 +180,8 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
   }, [])
-  const [pins, setPins] = useState<string[]>([])
-  const pinKey = 'fuzion-pins-' + me.id
+  const organization = useChatPrefs(me.id, notify)
   const firstId = useRef<number>()
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(pinKey) || '[]')
-      if (Array.isArray(saved))
-        setPins(saved.filter((id) => typeof id === 'string'))
-    } catch {}
-  }, [pinKey])
-  function pin(id: string) {
-    const next = pins.includes(id)
-      ? pins.filter((p) => p !== id)
-      : [id, ...pins]
-    setPins(next)
-    sound('switch')
-    try {
-      localStorage.setItem(pinKey, JSON.stringify(next))
-    } catch {
-      notify('Pins will reset on reload.')
-    }
-  }
   useEffect(() => {
     function jump(e: KeyboardEvent) {
       if (
@@ -354,6 +340,8 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     open(p)
   }
   function pick(t: Thread | null) {
+    if (t && !t.latest && !t.community && !organization.prefs.categories[t.id])
+      organization.move(t.id, dev ? 'Coder' : 'Gamer')
     sound(t ? 'open' : 'close')
     display(null)
     setDrawer(false)
@@ -444,11 +432,11 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     setSession(null)
     if (message) notify(message)
   }, [])
-  const all = [...data.friends, ...data.communities].sort(
-    (a, b) =>
-      Number(pins.includes(b.id)) - Number(pins.includes(a.id)) ||
-      (b.latest || 0) - (a.latest || 0),
-  )
+  const all = groupChats(
+    [...data.friends, ...data.communities],
+    dev,
+    organization.prefs,
+  ).flatMap((group) => group.rows)
   const streamTopics = all
     .map((item) => item.id)
     .sort()
@@ -687,32 +675,40 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             {groups ? 'Your communities' : 'Direct messages'} · {list.length}
           </small>
           <div className="rows">
-            {list.map((t) => (
-              <button
-                key={t.id}
-                aria-current={thread?.id === t.id}
-                onPointerDown={() => warmChat(me.id, t)}
-                onPointerEnter={() => warmChat(me.id, t)}
-                onFocus={() => warmChat(me.id, t)}
-                className="row"
-                onClick={() => {
-                  if (thread?.id !== t.id) pick(t)
-                  else {
-                    setDrawer(false)
-                    if (matchMedia('(max-width:1100px)').matches)
-                      setTools(false)
-                  }
-                }}
-              >
-                <ThreadLabel item={t} />
-                {(t.latest || 0) > (seen.current.get(t.id) || 0) && (
-                  <span aria-label="New message" className="unread" />
-                )}
-                {pins.includes(t.id) && (
-                  <Pin className="pinnedStar" fill="currentColor" />
-                )}
-              </button>
-            ))}
+            {groupChats(list, dev, organization.prefs).map(
+              ({ name, rows }) =>
+                rows.length > 0 && (
+                  <section key={name}>
+                    <GroupHeading name={name} count={rows.length} />
+                    {rows.map((t) => (
+                      <div key={t.id} className="organizedRow">
+                        <button
+                          key={t.id}
+                          aria-current={thread?.id === t.id}
+                          onPointerDown={() => warmChat(me.id, t)}
+                          onPointerEnter={() => warmChat(me.id, t)}
+                          onFocus={() => warmChat(me.id, t)}
+                          className="row"
+                          onClick={() => {
+                            if (thread?.id !== t.id) pick(t)
+                            else {
+                              setDrawer(false)
+                              if (matchMedia('(max-width:1100px)').matches)
+                                setTools(false)
+                            }
+                          }}
+                        >
+                          <ThreadLabel item={t} />
+                          {(t.latest || 0) > (seen.current.get(t.id) || 0) && (
+                            <span aria-label="New message" className="unread" />
+                          )}
+                        </button>
+                        <ChatMenu item={t} organization={organization} />
+                      </div>
+                    ))}
+                  </section>
+                ),
+            )}
             {!list.length && loaded && (
               <p>
                 {search
@@ -750,8 +746,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             <Chat
               key={current.id}
               thread={current}
-              pinnedChat={pins.includes(current.id)}
-              pin={() => pin(current.id)}
+              organization={organization}
               reactions={data.reactions}
               onOlder={(id) => {
                 if (active.current === thread) firstId.current = id
@@ -780,7 +775,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
               requests={() => show('requests')}
               copy={() => copy(handle)}
               edit={() => display('activity')}
-              pinIds={pins}
+              organization={organization}
             />
           )}
         </section>
@@ -982,8 +977,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
 }
 
 function Chat({
-  pinnedChat,
-  pin,
+  organization,
   reactions,
   onOlder,
   thread,
@@ -996,8 +990,7 @@ function Chat({
   call,
   notify,
 }: {
-  pinnedChat: boolean
-  pin: () => void
+  organization: Organization
   reactions: Reaction[]
   onOlder: (id: number) => void
   thread: Thread
@@ -1227,14 +1220,7 @@ function Chat({
         >
           <Search />
         </button>
-        <button
-          title={pinnedChat ? 'Unpin chat' : 'Pin chat'}
-          aria-label={pinnedChat ? 'Unpin chat' : 'Pin chat'}
-          aria-pressed={pinnedChat}
-          onClick={pin}
-        >
-          <Pin fill={pinnedChat ? 'currentColor' : 'none'} />
-        </button>
+        <ChatMenu item={thread} organization={organization} />
         {thread.community ? (
           <button onClick={invite}>
             <UserPlus /> Invite

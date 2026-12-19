@@ -63,6 +63,8 @@ test('push opens the intended chat and never follows arbitrary URLs', async () =
     })
     const alert = shown.at(-1)
     assert.equal(alert.title, 'FuZion')
+    assert.equal(alert.renotify, true)
+    assert.ok(alert.tag)
     await send('notificationclick', { notification: { ...alert, close() {} } })
   }
   assert.deepEqual(opened, [

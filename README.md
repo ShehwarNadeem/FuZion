@@ -59,7 +59,7 @@ configured to seed the four developer rooms once on a new installation.
 
 - Set a game or squad status for 1, 4 or 12 hours. Only accepted friends can see it.
 - Press Ctrl+K or Cmd+K to find a friend, game or community.
-- Use the pin icon to keep a chat handy in this browser. Unsent drafts stay in the current tab.
+- Open a chat’s menu to move it between Coder and Gamer chats. Starred chats always come first, then the current mode’s category. Pins sort first within a section. These choices are saved per account in this browser. New direct chats start in the mode where you first open them. Existing chats default to Coder, except Gaming communities. Unsent drafts stay in the current tab.
 - Search the current conversation and react to messages or stickers.
 
 
@@ -115,7 +115,8 @@ Open Preferences → Device access on each device. Enable notifications, select
 categories and send a test. On iPhone or iPad, add FuZion to the Home Screen
 and launch from that icon on iOS or iPadOS 16.4 or later. Microphone and camera
 permission checks release the device immediately. If the browser blocks startup
-audio, the intro plays on the first interaction when interface sounds are on.
+audio, FuZion syncs the sound to the intro if playback becomes available in the
+first 650 ms. After that it skips the chime for this launch.
 
 For a separate deployment, generate one VAPID pair using
 `npx web-push generate-vapid-keys`. Store the private key only in the server

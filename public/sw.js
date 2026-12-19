@@ -60,6 +60,7 @@ function showAlert(body, route) {
     body,
     icon: '/icon-192.png',
     tag: route || 'fuzion',
+    renotify: true,
     data: { route },
   })
 }

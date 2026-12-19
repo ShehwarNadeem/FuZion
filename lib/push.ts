@@ -1,5 +1,5 @@
 import { waitUntil } from '@vercel/functions'
-import webPush from 'web-push'
+import { sendNotification } from 'web-push'
 import type { PushSubscription } from '@prisma/client'
 import { db } from './db'
 
@@ -39,7 +39,7 @@ export async function deliver(row: PushSubscription, alert: Alert) {
     return false
   const { endpoint, auth, p256dh, profileId } = row
   try {
-    await webPush.sendNotification(
+    await sendNotification(
       { endpoint, keys: { auth, p256dh } },
       JSON.stringify(alert),
       {
@@ -60,7 +60,18 @@ export async function deliver(row: PushSubscription, alert: Alert) {
       await db.pushSubscription.deleteMany({
         where: { endpoint, profileId, auth },
       })
-    else console.warn('Push delivery failed', status ?? 'transport')
+    else {
+      const code = (e as { code?: string }).code
+      console.warn(
+        'Push delivery failed',
+        status ??
+          (code && /^[A-Z_0-9]{2,32}$/.test(code)
+            ? code
+            : e instanceof Error
+              ? e.name
+              : 'transport'),
+      )
+    }
     return false
   }
 }

@@ -61,18 +61,28 @@ function availability() {
     return 'Notifications blocked. Allow them in site or device settings, then reopen FuZion.'
   return ''
 }
+class PushError extends Error {}
 async function pushRequest(
   op: 'save' | 'test' | 'remove',
   subscription: PushSubscription,
   preferences?: Options,
+  userId?: string,
 ) {
   const { endpoint, keys } = subscription.toJSON()
   const response = await fetch('/api/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op, endpoint, keys, preferences }),
+    body: JSON.stringify({ op, endpoint, keys, preferences, userId }),
     keepalive: op === 'remove',
   })
+  if (response.status === 409)
+    throw new PushError(
+      'This subscription has changed. Turn notifications off and enable them again on this device.',
+    )
+  if (response.status === 502)
+    throw new PushError(
+      'Delivery failed. Turn notifications off, enable them again and retry the test.',
+    )
   if (!response.ok) throw Error('Push unavailable')
 }
 
@@ -92,25 +102,54 @@ export async function disconnectPush() {
   alerts?.forEach((alert) => alert.close())
 }
 
-async function enable(userId: string, preferences: Options) {
-  const response = await fetch('/api/push', { cache: 'no-store' })
+async function enable(userId: string, preferences: Options, restoring = false) {
+  const [response] = await Promise.all([
+    fetch('/api/push', { cache: 'no-store' }),
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }),
+  ])
   const key = response.ok && (await response.json()).key
   if (!key) throw Error('Missing key')
-  await navigator.serviceWorker.register('/sw.js', { scope: '/' })
   const worker = await navigator.serviceWorker.ready
-  const existing = await worker.pushManager.getSubscription()
+  const applicationServerKey = Uint8Array.from(
+    atob(key.replace(/-/g, '+').replace(/_/g, '/')),
+    (c) => c.charCodeAt(0),
+  )
+  let existing = await worker.pushManager.getSubscription()
+  function checkChoice() {
+    if (!restoring) return
+    const current = readChoice()
+    if (
+      current?.userId !== userId ||
+      JSON.stringify(current.preferences) !== JSON.stringify(preferences)
+    )
+      throw Error('Device preferences changed')
+  }
+  checkChoice()
+  const previous = existing?.options?.applicationServerKey
+  if (
+    existing &&
+    ((existing.expirationTime != null &&
+      existing.expirationTime <= Date.now()) ||
+      (previous &&
+        (previous.byteLength !== applicationServerKey.length ||
+          new Uint8Array(previous).some(
+            (v, i) => v !== applicationServerKey[i],
+          ))))
+  ) {
+    await existing.unsubscribe()
+    existing = null
+  }
   const subscription =
     existing ||
     (await worker.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: Uint8Array.from(
-        atob(key.replace(/-/g, '+').replace(/_/g, '/')),
-        (c) => c.charCodeAt(0),
-      ),
+      applicationServerKey,
     }))
   try {
-    await pushRequest('save', subscription, preferences)
-    remember(userId, preferences, worker)
+    checkChoice()
+    await pushRequest('save', subscription, preferences, userId)
+    if (!restoring) remember(userId, preferences, worker)
+    return subscription
   } catch (e) {
     if (!existing) await subscription.unsubscribe()
     throw e
@@ -133,15 +172,8 @@ export function DeviceWelcome({
       !availability() &&
       Notification.permission === 'granted'
     ) {
-      // Restore an opted-in subscription if the browser rotated its endpoint.
-      void navigator.serviceWorker
-        .getRegistration()
-        .then(async (worker) => {
-          const existing = await worker?.pushManager.getSubscription()
-          if (!existing && readChoice()?.userId === userId)
-            await enable(userId, saved.preferences)
-        })
-        .catch(() => {})
+      // A browser subscription can outlive its server registration.
+      void enable(userId, saved.preferences, true).catch(() => {})
     } else if (saved && saved.userId !== userId) {
       void disconnectPush().catch(() => {})
     }
@@ -212,12 +244,9 @@ export function PermissionPanel({ userId }: { userId: string }) {
     setBusy(true)
     setNotice('')
     try {
-      if (test) {
-        const sub = await (
-          await navigator.serviceWorker.getRegistration()
-        )?.pushManager.getSubscription()
-        if (!sub) throw Error('Subscription missing')
-        await pushRequest('test', sub)
+      if (test && next) {
+        const sub = await enable(userId, next)
+        await pushRequest('test', sub, undefined, userId)
         setNotice('Test sent. Check your device notifications.')
         return
       }
@@ -235,9 +264,11 @@ export function PermissionPanel({ userId }: { userId: string }) {
         await enable(userId, next)
       } else await disconnectPush()
       setOptions(next)
-    } catch {
+    } catch (err) {
       setNotice(
-        'Could not update notifications. Check site permissions and your connection, then try again.',
+        err instanceof PushError
+          ? err.message
+          : 'Could not update notifications. Check site permissions and your connection, then try again.',
       )
     } finally {
       setBusy(false)

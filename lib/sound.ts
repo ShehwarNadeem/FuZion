@@ -35,7 +35,7 @@ const pending = new Map<Cue, number>()
 const playing = new Map<Cue, { node: AudioBufferSourceNode; gain: GainNode }>()
 let lastAlert = -Infinity
 let launched = false
-let awaitingLaunch = false
+let launchAt: number | undefined
 
 function enabled(cue: Cue) {
   return settings.enabled && settings.volume > 0 && settings[group(cue)]
@@ -43,7 +43,7 @@ function enabled(cue: Cue) {
 
 export function configureSound(value: SoundSettings) {
   settings = value
-  if (!enabled('launch')) awaitingLaunch = false
+  if (!enabled('launch')) launchAt = undefined
   playing.forEach((_, cue) => {
     if (!enabled(cue)) stopSound(cue)
   })
@@ -60,6 +60,7 @@ function setup() {
     master = ctx.createGain()
     master.gain.value = settings.volume / 100
     master.connect(ctx.destination)
+    ctx.onstatechange = () => flushLaunch(ctx)
     context = ctx
   }
   return context
@@ -69,14 +70,23 @@ function setup() {
 export function startLaunch() {
   if (launched) return
   launched = true
-  awaitingLaunch = enabled('launch')
-  if (awaitingLaunch) unlockSound()
+  if (!enabled('launch') || typeof AudioContext === 'undefined') return
+  try {
+    const ctx = setup()
+    // Prepare the waveform before the intro paints, not on the first tap.
+    clip('launch', ctx)
+    launchAt = performance.now()
+    unlockSound()
+  } catch {}
 }
 
 function flushLaunch(ctx: AudioContext) {
-  if (awaitingLaunch && ctx.state === 'running') {
-    awaitingLaunch = false
-    play('launch', ctx)
+  if (launchAt !== undefined && ctx.state === 'running') {
+    const elapsed = (performance.now() - launchAt) / 1000
+    launchAt = undefined
+    // Resume in sync while the intro notes are playing. A later interaction
+    // must never replay the launch motif over a chat or call.
+    if (elapsed < 0.65 && !document.hidden) play('launch', ctx, elapsed)
   }
 }
 export function unlockSound() {
@@ -111,7 +121,6 @@ export function sound(cue: Cue) {
     if (ctx.state !== 'running') {
       const start = performance.now()
       pending.set(cue, start)
-      // Only short-lived interactions expire. Startup uses flushLaunch.
       void ctx
         .resume()
         .then(() => {
@@ -129,12 +138,7 @@ export function sound(cue: Cue) {
   }
 }
 
-function play(cue: Cue, ctx: AudioContext) {
-  if (!enabled(cue) || !master) return
-  if (group(cue) === 'alerts') {
-    if (ctx.currentTime - lastAlert < 0.75) return
-    lastAlert = ctx.currentTime
-  }
+function clip(cue: Cue, ctx: AudioContext) {
   let buffer = clips.get(cue)
   if (!buffer) {
     const samples = renderTone(cue)
@@ -142,6 +146,15 @@ function play(cue: Cue, ctx: AudioContext) {
     buffer.copyToChannel(samples, 0)
     clips.set(cue, buffer)
   }
+  return buffer
+}
+function play(cue: Cue, ctx: AudioContext, offset = 0) {
+  if (!enabled(cue) || !master) return
+  if (group(cue) === 'alerts') {
+    if (ctx.currentTime - lastAlert < 0.75) return
+    lastAlert = ctx.currentTime
+  }
+  const buffer = clip(cue, ctx)
   stopSound(cue)
   const node = ctx.createBufferSource(),
     gain = ctx.createGain()
@@ -153,5 +166,9 @@ function play(cue: Cue, ctx: AudioContext) {
     gain.disconnect()
   }
   playing.set(cue, { node, gain })
-  node.start()
+  if (offset > 0) {
+    gain.gain.setValueAtTime(0, ctx.currentTime)
+    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.012)
+  }
+  node.start(0, offset)
 }

@@ -15,7 +15,6 @@ import {
   MessageCircle,
   Orbit,
   Search,
-  Pin,
   Compass,
   UserPlus,
   Users,
@@ -27,6 +26,8 @@ import Image from 'next/image'
 import { api, Person, Thread, Snapshot } from '@/lib/social'
 import { sound } from '@/lib/sound'
 import { Companion, Scenery } from './scenery'
+import { groupChats } from '@/lib/chat-groups'
+import { ChatMenu, GroupHeading, type Organization } from './chat-groups'
 import {
   Dialog,
   DialogContent,
@@ -96,7 +97,7 @@ type LobbyProps = {
   edit: () => void
   requests: () => void
   copy: () => void
-  pinIds: string[]
+  organization: Organization
 }
 export function Lobby({
   warm,
@@ -112,7 +113,7 @@ export function Lobby({
   edit,
   requests,
   copy,
-  pinIds,
+  organization,
 }: LobbyProps) {
   const [view, selectView] = useState('Recent')
   const scenes = ['Moonrise', 'Neon highway', 'Cherry dusk']
@@ -128,8 +129,13 @@ export function Lobby({
   const recent = [...data.friends, ...data.communities]
     .filter((t) => t.latest)
     .sort((a, b) => b.latest! - a.latest!)
-  const pinned = [...data.friends, ...data.communities].filter((t) =>
-    pinIds.includes(t.id),
+  const marked = [...data.friends, ...data.communities].filter(
+    (t) =>
+      organization.prefs.stars.includes(t.id) ||
+      organization.prefs.pins.includes(t.id),
+  )
+  const overview = Array.from(
+    new Set([...marked, ...(recent.length ? recent : data.friends)]),
   )
   const rooms = groups
     ? data.communities
@@ -137,9 +143,7 @@ export function Lobby({
       ? active
       : view === 'Friends'
         ? data.friends
-        : recent.length
-          ? recent
-          : data.friends
+        : overview
   const title = groups
     ? 'Your communities'
     : view === 'Active'
@@ -277,28 +281,6 @@ export function Lobby({
           </button>
         )}
       </div>
-      {!groups && pinned.length > 0 && (
-        <section className="pinnedList">
-          <h3>
-            <Pin />
-            Pinned
-          </h3>
-          <div>
-            {pinned.map((t) => (
-              <button
-                key={t.id}
-                onPointerEnter={() => warm(t)}
-                onPointerDown={() => warm(t)}
-                onFocus={() => warm(t)}
-                onClick={() => pick(t)}
-              >
-                <Avatar p={t} />
-                <strong>{t.name}</strong>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
       <section className="activityList">
         <div className="listHead">
           <h3>
@@ -328,19 +310,39 @@ export function Lobby({
         {!groups && view === 'Active' && !active.length ? (
           <p className="quiet">No friends are sharing an activity right now.</p>
         ) : rooms.length ? (
-          <div className="lobbyGrid">
-            {rooms.map((t) => (
-              <button
-                key={t.id}
-                onPointerEnter={() => warm(t)}
-                onPointerDown={() => warm(t)}
-                onFocus={() => warm(t)}
-                onClick={() => pick(t)}
-              >
-                <ThreadLabel item={t} />
-                {t.community ? <Hash /> : <ChevronRight />}
-              </button>
-            ))}
+          <div className="chatGroups">
+            {groupChats(rooms, dev, organization.prefs).map(({ name, rows }) =>
+              rows.length > 0 ||
+              (name === (dev ? 'Coder' : 'Gamer') &&
+                rooms.some((t) => !organization.prefs.stars.includes(t.id))) ? (
+                <section key={name}>
+                  <GroupHeading name={name} count={rows.length} />
+                  {!rows.length && (
+                    <p className="emptyCategory">
+                      Use a chat’s ··· menu to move it here.
+                    </p>
+                  )}
+                  <div className="lobbyGrid">
+                    {rows.map((t) => (
+                      <div className="organizedRow" key={t.id}>
+                        <button
+                          key={t.id}
+                          onPointerEnter={() => warm(t)}
+                          onPointerDown={() => warm(t)}
+                          onFocus={() => warm(t)}
+                          onClick={() => pick(t)}
+                        >
+                          <ThreadLabel item={t} />
+
+                          {t.community && <Hash />}
+                        </button>
+                        <ChatMenu item={t} organization={organization} />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null,
+            )}
           </div>
         ) : (
           <div className="zeroState">

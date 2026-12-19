@@ -386,3 +386,96 @@ main.workspace[style*='--keyboard-height'] {
     padding-block: 5px;
   }
 }
+
+.chatGroups {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.chatHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 12px;
+  margin: 5px 0 8px;
+}
+.chatHeading svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ice);
+}
+.chatHeading span {
+  font-size: 11px;
+  border-radius: 8px;
+  background: var(--wash);
+  padding: 0 6px;
+}
+.chatHeading[data-section='Starred'] svg,
+.workspace .chatOptions[data-starred='true'] svg {
+  color: #ffcb5b;
+}
+[data-tone='light']
+  :is(
+    .chatHeading[data-section='Starred'],
+    .workspace .chatOptions[data-starred='true']
+  )
+  svg {
+  color: #9c5900;
+}
+.rows section + section {
+  margin-top: 15px;
+}
+.organizedRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 38px;
+  min-width: 0;
+}
+.workspace .lobbyGrid .organizedRow {
+  border-bottom: var(--rule);
+}
+.workspace .organizedRow button:first-child {
+  min-width: 0;
+  padding-right: 5px;
+  margin-bottom: 0;
+}
+.workspace .lobbyGrid .organizedRow button {
+  border: 0;
+}
+.workspace .organizedRow .chatOptions {
+  padding: 0;
+  width: 38px;
+  height: 40px;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--sub);
+}
+.workspace .organizedRow .chatOptions svg {
+  margin: 0;
+  opacity: 1;
+}
+.workspace .chatOptions:is(:hover, [data-state='open']) {
+  background: var(--wash);
+  color: var(--tint);
+}
+.fz.organizeMenu {
+  min-width: 200px;
+  z-index: 90;
+}
+.fz.organizeMenu [role='menuitem'] svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.fz.organizeMenu > div:not([role]) {
+  font-size: 11px;
+  color: var(--sub);
+  padding-block: 5px;
+}
+.emptyCategory {
+  padding: 12px 14px;
+  border: var(--rule);
+  border-radius: 12px;
+  color: var(--sub);
+  font-size: 13px;
+}
