@@ -461,7 +461,8 @@ export function SpotifyPanel({ storage }: { storage: string }) {
             </div>
             {mini && error && session && <small role="status">{error}</small>}
           </div>,
-          document.body,
+          // Keep playback mounted when the integrations panel is hidden.
+          document.querySelector('main.workspace > .work') ?? document.body,
         )}
     </>
   )

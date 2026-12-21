@@ -63,8 +63,8 @@
   border-left: 2px solid var(--ice);
   background: var(--wash);
 }
-.workspace.developer .dock {
-  width: clamp(374px, 29vw, 476px);
+main.workspace.developer {
+  --dock-width: clamp(374px, 29vw, 476px);
 }
 .workspace .work aside {
   overflow-y: auto;
@@ -291,7 +291,6 @@
 }
 .alertCard,
 .miniMusic {
-  position: fixed;
   z-index: 35;
   box-shadow: 0 12px 45px #0005;
   border: var(--edge);
@@ -300,6 +299,7 @@
   padding: 8px;
 }
 .alertCard {
+  position: fixed;
   right: 14px;
   top: 94px;
   width: min(380px, 94vw);
@@ -311,17 +311,27 @@
   overflow: auto;
 }
 .miniMusic {
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(500px, 96vw);
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
   border-color: color-mix(in srgb, #1ed760 38%, var(--panel));
 }
+.miniMusic.expanded {
+  inset-inline: 8px;
+  margin-inline: auto;
+  max-width: 500px;
+}
+@media (min-width: 761px) {
+  .workspace:not(.hiddenRail) .miniMusic.expanded {
+    left: calc(var(--rail) + 8px);
+  }
+}
+@media (min-width: 1101px) {
+  .workspace.docked .miniMusic.expanded {
+    right: calc(var(--dock-width) + 8px);
+  }
+}
 .miniMusic:not(.expanded) {
-  left: auto;
-  right: 12px;
-  transform: none;
-  width: auto;
   padding: 0;
   border-radius: 50%;
   overflow: hidden;
@@ -344,18 +354,36 @@
   background: #1ed760;
   color: #101820;
 }
-body:has(.miniMusic.expanded) .workspace {
-  padding-bottom: calc(116px + env(safe-area-inset-bottom));
+/* Keep the player out of the layout. Only scrollable content needs room
+   to move its last item past the floating controls. */
+.work:has(.miniMusic.expanded) :is(.lobby, .feed) {
+  padding-bottom: 120px;
 }
-body:has(.miniMusic:not(.expanded)) .workspace :is(.compose, .dockBody) {
+.stage:has(.compose) ~ .miniMusic.expanded {
+  bottom: 88px;
+}
+.work:has(.miniMusic:not(.expanded)) .compose {
   margin-right: 58px;
 }
+.work:has(.miniMusic:not(.expanded)) .dockBody {
+  padding-bottom: 64px;
+}
+.stage:has(.stickers) ~ .miniMusic.expanded,
+.workspace[style*='--keyboard-height'] .miniMusic {
+  visibility: hidden;
+}
 @media (max-width: 1100px) {
-  .workspace.developer .work .dock {
-    width: auto;
+  .workspace.docked .miniMusic.expanded {
+    bottom: 12px;
+  }
+  .work:has(.miniMusic.expanded) .dockBody {
+    padding-bottom: 120px;
   }
 }
 @media (max-width: 760px) {
+  .workspace.drawer .miniMusic {
+    visibility: hidden;
+  }
   .workspace .dockBody {
     padding: 14px;
   }

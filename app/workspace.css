@@ -1,6 +1,7 @@
 /* Edge-to-edge frame. Only the conversation list, lobby and chat scroll. */
 main.workspace {
   --rail: clamp(275px, 21vw, 330px);
+  --dock-width: clamp(350px, 28vw, 465px);
   --gutter: clamp(20px, 3vw, 64px);
   overflow: hidden;
 }
@@ -522,7 +523,7 @@ main.fz.developer {
 }
 .dock {
   flex: none;
-  width: clamp(350px, 28vw, 465px);
+  width: var(--dock-width);
   border-left: var(--rule);
   min-height: 0;
   display: flex;
