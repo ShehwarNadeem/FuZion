@@ -6,6 +6,7 @@ export default async function Home() {
   const initial = await inbox(id, null).catch(() => null)
   return (
     <Hub
+      key={id}
       me={{ id, name, imageUrl }}
       initial={initial ? { ...initial, messages: [] } : undefined}
     />

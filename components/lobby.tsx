@@ -84,6 +84,7 @@ export function ThreadLabel({ item }: { item: Thread }) {
 }
 
 type LobbyProps = {
+  aiEntry: React.ReactNode
   warm: (t: Thread) => void
   discover: () => void
   dev: boolean
@@ -100,6 +101,7 @@ type LobbyProps = {
   organization: Organization
 }
 export function Lobby({
+  aiEntry,
   warm,
   discover,
   dev,
@@ -281,6 +283,7 @@ export function Lobby({
           </button>
         )}
       </div>
+      {view === 'Recent' && aiEntry}
       <section className="activityList">
         <div className="listHead">
           <h3>
@@ -507,7 +510,7 @@ export function Switcher({
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const matches = items.filter((t) =>
-    [t.name, t.activity]
+    [t.name, t.activity, t.id === 'ai-chat' ? 'AI Chat' : '']
       .join(' ')
       .toLowerCase()
       .includes(query.trim().toLowerCase()),

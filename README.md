@@ -32,11 +32,23 @@ Developer mode includes an Integrations panel.
 - Spotify opens a floating mini player. Paste a track, album or playlist link for
   embedded playback, or link a profile for playback control and track search.
 - Format JSON locally and pin HTTPS shortcuts to your developer tools.
-- Chat directly with a compatible model. Enter the full endpoint ending in
-  `/chat/completions`, model name and an optional temporary key. Use a trusted
-  HTTPS endpoint or loopback service that allows requests from this site's origin.
-  The AI receives the AI conversation only. Disconnecting or switching to Gamer
-  clears the key and AI history. Minimizing the panel keeps the session active.
+- In Integrations → AI chat, choose a compatible provider. Enter a trusted HTTPS
+  or loopback endpoint ending in `/chat/completions`, its model ID and the key
+  it requires. The provider must allow requests from this site's origin.
+  LM Studio uses port 1234 by default. The separate FuZion local adapter preset
+  requires an adapter already running on port 1235 and its own key.
+
+## AI Chat
+
+Open AI chat starts a separate conversation in Messages. Use the pencil to
+rename it, choose one of eight pictures or shuffle, and set a personality.
+FuZion picks the initial picture at random and saves the profile per account
+in this browser. Your AI name, personality and AI conversation go to the
+selected provider when you send. Friend and community messages stay separate.
+
+Switch between conversations or use Ctrl+K to return to AI Chat. Reloading,
+disconnecting or switching to Gamer clears the in-memory API key and history.
+The saved profile lets you reopen setup from Messages and reconnect.
 
 ## Spotify setup
 

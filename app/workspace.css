@@ -5,15 +5,12 @@ main.workspace {
   --gutter: clamp(20px, 3vw, 64px);
   overflow: hidden;
 }
-main.workspace.wideRail {
-  --rail: min(39vw, 440px);
-}
 .workspace .top.glass {
   flex: none;
   grid-template-columns: 1fr auto 1fr;
   gap: 12px;
   padding: 0 clamp(12px, 1.5vw, 32px);
-  min-height: 72px;
+  min-height: 66px;
   border: 0;
   border-radius: 0;
   border-bottom: var(--rule);
@@ -38,12 +35,12 @@ main.workspace.wideRail {
   gap: 12px;
 }
 .workspace .brand {
-  font-size: 24px;
+  font-size: 23px;
 }
 .workspace .brand img {
   width: 34px;
 }
-.workspace .railToggle,
+
 .workspace .tools > button:not(.pilot) {
   color: var(--sub);
   padding: 9px;
@@ -79,32 +76,51 @@ main.workspace.wideRail {
   color: white;
 }
 .workspace .top nav {
-  align-self: stretch;
+  align-self: center;
+  justify-self: center;
+  gap: 4px;
 }
 .workspace .top nav button {
-  height: 100%;
-  position: relative;
-  padding-inline: 15px;
-  border: 0;
-  border-radius: 0;
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   font-size: 14px;
+  color: var(--sub);
 }
 .workspace .top nav button[aria-pressed='true'] {
   color: var(--ink);
-  background: linear-gradient(transparent 35%, var(--shine));
-}
-.workspace .top nav button[aria-pressed='true']:after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  inset-inline: 10%;
-  height: 3px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, var(--tint), var(--ice));
-  box-shadow: 0 -3px 22px var(--tint);
+  background: linear-gradient(115deg, var(--shine), var(--wash));
+  border-color: color-mix(in srgb, var(--tint) 23%, transparent);
 }
 .workspace .top nav button[aria-pressed='true'] svg {
   color: var(--tint);
+}
+.workspace .identity .modeSwitch {
+  border-radius: 22px;
+  background: var(--soft);
+}
+.workspace .identity .modeSwitch button {
+  border-radius: 18px;
+}
+.workspace.developer .identity .modeSwitch button[aria-pressed='true'] {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--shine);
+  color: var(--ice);
+}
+.workspace .tools .quickJump {
+  border-radius: 22px;
+  padding-inline: 14px;
+}
+.workspace .tools .pilot {
+  border-left: var(--rule);
+  padding-left: 14px;
+  border-radius: 0;
+}
+.workspace .tools .pilot:hover {
+  background: transparent;
+}
+.workspace .tools .pilot:hover .halo {
+  box-shadow: 0 0 0 3px var(--shine);
 }
 .workspace .top .pilot {
   gap: 7px;
@@ -211,9 +227,40 @@ main.workspace.wideRail {
 .workspace.hiddenRail .work aside {
   display: none;
 }
-.workspace .line .resizeRail {
-  margin-left: auto;
+.workspace .railReveal {
+  position: absolute;
+  left: 0;
+  top: 44%;
+  z-index: 7;
+  padding: 15px 0;
+  border: var(--rule);
+  border-left: none;
+  border-radius: 0 11px 11px 0;
+  background: var(--panel);
+  color: var(--tint);
+  box-shadow: 0 4px 16px #0002;
+}
+.workspace .railReveal:hover {
+  background: var(--accent);
+  color: white;
+}
+.workspace button.railReveal svg.lucide {
+  width: 14px;
+}
+.workspace .railReveal::before {
+  content: '';
+  position: absolute;
+  inset: 0 -9px 0 0;
+}
+.workspace:has(.railReveal) .stage .feed {
+  padding-left: max(18px, 1.25vw);
+}
+.workspace .line .railClose {
+  padding: 8px 6px;
   color: var(--sub);
+}
+.workspace .line .railClose + h2 {
+  margin-right: auto;
 }
 .workspace .finder {
   padding: 10px 12px;
@@ -429,17 +476,6 @@ main.fz.developer {
   border-radius: 7px;
   box-shadow: none;
 }
-.developer .modeSwitch [aria-pressed='true'],
-.developer .top nav button[aria-pressed='true'] {
-  background: var(--wash);
-  color: var(--ink);
-  box-shadow: none;
-}
-.developer .top nav button[aria-pressed='true']:after {
-  box-shadow: none;
-  background: var(--ice);
-  height: 2px;
-}
 .developer .horizon {
   padding: var(--gutter) 0 24px;
   background: none;
@@ -572,8 +608,7 @@ main.fz.developer {
 }
 .dockBody > div:not([hidden]),
 .dock form,
-.dock label,
-.aiFeed {
+.dock label {
   display: grid;
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
@@ -647,19 +682,6 @@ main.fz.developer {
   padding: 9px;
   font-size: 13px;
 }
-.aiFeed {
-  max-height: 42dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.aiFeed p {
-  white-space: pre-wrap;
-}
-.aiFeed strong {
-  color: var(--ice);
-  font-size: 12px;
-}
-
 .toolLink,
 .toolLink a {
   display: flex;
@@ -727,22 +749,28 @@ main.fz.developer {
   }
   .workspace .top.glass {
     grid-template-columns: 1fr auto;
-    grid-template-rows: 56px 40px;
+    grid-template-rows: 55px 43px;
     padding: 0 10px;
     gap: 0;
   }
   .workspace .top nav {
+    padding-bottom: 5px;
     justify-self: stretch;
+  }
+  .workspace .top nav button {
+    padding: 8px 4px;
+    gap: 5px;
+    font-size: 12px;
   }
   .workspace .top nav button > svg {
     display: block;
   }
   .workspace .top .tools > button:not(.pilot),
-  .workspace .railToggle,
   .workspace .modeSwitch button {
     padding: 8px;
   }
-  .workspace .top .pilot {
+  .workspace .top .tools .pilot {
+    border: 0;
     padding: 0;
     margin-left: 5px;
   }
@@ -759,9 +787,6 @@ main.fz.developer {
     width: 100%;
     padding: 14px;
   }
-  .workspace .resizeRail {
-    display: none;
-  }
   .workspace .dock {
     border: 0;
   }
@@ -777,17 +802,36 @@ main.fz.developer {
     font-size: 9px;
   }
 }
-@media (max-width: 460px) {
-  .workspace .identity {
-    gap: 2px;
+@media (min-width: 375px) and (max-width: 760px) {
+  .workspace .brand span {
+    display: inline;
+    font-size: 20px;
   }
+  .workspace .identity {
+    gap: 10px;
+  }
+}
+@media (max-width: 460px) {
   .workspace .top nav button {
     font-size: 12px;
     gap: 5px;
     padding-inline: 2px;
   }
-  .workspace .top nav button > svg,
-  .workspace .quickJump {
+  .workspace .top nav button > svg.lucide {
+    width: 15px;
+    height: 15px;
+  }
+  .workspace .top .tools > button.quickJump:not(.pilot) {
+    padding: 7px;
+    border: 0;
+    background: none;
+  }
+}
+@media (max-width: 360px) {
+  .workspace .top nav button > svg {
+    display: none;
+  }
+  .workspace .top .tools > button.quickJump:not(.pilot) {
     display: none;
   }
   .workspace .dockBody {

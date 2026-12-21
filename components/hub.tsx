@@ -14,11 +14,8 @@ import {
   Gamepad2,
   Compass,
   PanelLeftClose,
-  PanelLeftOpen,
   Code2,
   Blocks,
-  ChevronsLeft,
-  ChevronsRight,
   Phone,
   Plus,
   Search,
@@ -61,6 +58,8 @@ import { useLiveChat, useInboxStream, warmChat, Stream } from './live-chat'
 import { Spark, StickerTray } from './spark'
 import { ProfileMenu, SessionTimer } from './workspace'
 import { Discovery } from './discovery'
+import { useChatKeyboard } from './use-chat-keyboard'
+import { AIConversation, AIEntry, useAssistant } from './ai-chat'
 import { Integrations } from './integrations'
 import { sound } from '@/lib/sound'
 import { DeviceWelcome } from './permissions'
@@ -126,6 +125,9 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
   const [sidebar, setSidebar] = useState('normalRail')
   const [mobile, setMobile] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  const ai = useAssistant(me.id, notify)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [toolTab, setToolTab] = useState(0)
   const [tools, setTools] = useState(false)
   const prefKey = 'fuzion-space-' + me.id
   useEffect(() => {
@@ -143,13 +145,18 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
       sessionStorage.removeItem('spotify-returning')
       if (returning) setTools(true)
       const width = localStorage.getItem(prefKey + '-rail')
-      if (width === 'hiddenRail' || width === 'wideRail') setSidebar(width)
+      if (width === 'hiddenRail') setSidebar(width)
     } catch {}
     return () => screen.removeEventListener('change', resize)
   }, [prefKey])
   function changeMode(value: boolean) {
     if (dev === value) return
     sound('switch')
+    if (!value) {
+      ai.disconnect()
+      setAiOpen(false)
+      setToolTab(0)
+    }
     setDev(value)
     setTools(false)
     setDrawer(false)
@@ -272,6 +279,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           setTools(false)
           tab(!!targetThread.community)
           firstId.current = undefined
+          setAiOpen(false)
           active.current = targetThread
           select(targetThread)
           setData({ ...result, messages: [], reactions: [] })
@@ -339,7 +347,17 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     warn('')
     open(p)
   }
+  function openAI() {
+    switchTab(false)
+    if (ai.connection) {
+      setAiOpen(true)
+    } else {
+      setToolTab(3)
+      setTools(true)
+    }
+  }
   function pick(t: Thread | null) {
+    setAiOpen(false)
     if (t && !t.latest && !t.community && !organization.prefs.categories[t.id])
       organization.move(t.id, dev ? 'Coder' : 'Gamer')
     sound(t ? 'open' : 'close')
@@ -506,6 +524,21 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     .filter((p) => !!p.community === groups)
     .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
 
+  const showAI = dev && aiOpen && !!ai.connection
+  const sidebarOpen = mobile ? drawer : sidebar !== 'hiddenRail'
+  const aiThread: Thread | null =
+    dev && ai.profile
+      ? {
+          id: 'ai-chat',
+          name: ai.profile.name,
+          imageUrl: '',
+          preview: 'AI Chat',
+        }
+      : null
+  const showAIEntry =
+    aiThread &&
+    !groups &&
+    (aiThread.name + ' AI Chat').toLowerCase().includes(search.toLowerCase())
   const caller = data.friends.find((f) => f.id === data.ring?.caller)
   const ringing = !session && caller ? data.ring?.id : undefined
   const count = data.incoming.length
@@ -523,29 +556,18 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
       {user && (
         <DeviceWelcome
           userId={user.id}
-          paused={!!(ringing || session || panel || overlay || thread)}
+          paused={
+            !!(ringing || session || panel || overlay || thread || showAI)
+          }
         />
       )}
       <header className="top glass">
         <div className="identity">
           <button
-            className="railToggle"
-            aria-controls="contacts"
-            aria-expanded={mobile ? drawer : sidebar !== 'hiddenRail'}
-            aria-label={
-              (mobile ? drawer : sidebar !== 'hiddenRail')
-                ? 'Hide sidebar'
-                : 'Show sidebar'
-            }
-            onClick={toggleRail}
+            aria-label="FuZion home"
+            className="brand"
+            onClick={() => switchTab(false)}
           >
-            {(mobile ? drawer : sidebar !== 'hiddenRail') ? (
-              <PanelLeftClose />
-            ) : (
-              <PanelLeftOpen />
-            )}
-          </button>
-          <button className="brand" onClick={() => switchTab(false)}>
             <Image src="/fuzion.svg" width={36} height={36} alt="" />
             <span>FuZion</span>
           </button>
@@ -594,7 +616,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             onClick={() => display('jump')}
           >
             <Search />
-            <span>Jump to</span>
+            <span>Search</span>
             <kbd>Ctrl K</kbd>
           </button>
           <SessionTimer dev={dev} />
@@ -620,23 +642,31 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
         </div>
       </header>
       <div className="work">
+        {!sidebarOpen && (
+          <button
+            className="railReveal"
+            aria-label="Show sidebar"
+            title="Show sidebar"
+            aria-expanded={false}
+            aria-controls="contacts"
+            onClick={toggleRail}
+          >
+            <ChevronRight />
+          </button>
+        )}
         <aside className="glass" id="contacts" aria-label="Conversations">
           <div className="line">
-            <h2>{groups ? 'Communities' : 'Messages'}</h2>
             <button
-              className="resizeRail"
-              aria-label={
-                sidebar === 'wideRail' ? 'Narrow sidebar' : 'Expand sidebar'
-              }
-              title={
-                sidebar === 'wideRail' ? 'Narrow sidebar' : 'Expand sidebar'
-              }
-              onClick={() =>
-                rail(sidebar === 'wideRail' ? 'normalRail' : 'wideRail')
-              }
+              className="railClose"
+              aria-label="Hide sidebar"
+              title="Hide sidebar"
+              aria-expanded={true}
+              aria-controls="contacts"
+              onClick={toggleRail}
             >
-              {sidebar === 'wideRail' ? <ChevronsLeft /> : <ChevronsRight />}
+              <PanelLeftClose />
             </button>
+            <h2>{groups ? 'Communities' : 'Messages'}</h2>
             <button
               className="sq"
               title={groups ? 'Create community' : 'Add friend'}
@@ -671,6 +701,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
               <ChevronRight />
             </button>
           )}
+          {showAIEntry && <AIEntry ai={ai} active={showAI} onClick={openAI} />}
           <small>
             {groups ? 'Your communities' : 'Direct messages'} · {list.length}
           </small>
@@ -709,7 +740,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
                   </section>
                 ),
             )}
-            {!list.length && loaded && (
+            {!list.length && loaded && !(showAIEntry && search) && (
               <p>
                 {search
                   ? 'No matches'
@@ -742,7 +773,9 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           </div>
         </aside>
         <section className="glass stage">
-          {current ? (
+          {showAI ? (
+            <AIConversation ai={ai} back={() => pick(null)} />
+          ) : current ? (
             <Chat
               key={current.id}
               thread={current}
@@ -762,6 +795,11 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             />
           ) : (
             <Lobby
+              aiEntry={
+                aiThread && !groups ? (
+                  <AIEntry ai={ai} onClick={openAI} />
+                ) : null
+              }
               warm={(t) => warmChat(me.id, t)}
               discover={() => show('discover')}
               dev={dev}
@@ -780,6 +818,13 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           )}
         </section>
         <Integrations
+          ai={ai}
+          openChat={() => {
+            switchTab(false)
+            setAiOpen(true)
+          }}
+          tab={toolTab}
+          select={setToolTab}
           dev={dev}
           key={me.id}
           id={me.id}
@@ -797,9 +842,10 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
       )}
       {overlay === 'jump' && (
         <Switcher
-          items={all}
+          items={aiThread ? [aiThread, ...all] : all}
           pick={(t) => {
-            if (thread?.id === t.id) display(null)
+            if (t === aiThread) openAI()
+            else if (thread?.id === t.id) display(null)
             else pick(t)
           }}
           close={() => display(null)}
@@ -1070,44 +1116,7 @@ function Chat({
     byMessage.set(r.messageId, [...(byMessage.get(r.messageId) || []), r])
   const area = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
-  useEffect(() => {
-    const viewport = window.visualViewport
-    const frame = area.current?.closest<HTMLElement>('.workspace')
-    if (!viewport || !frame) return
-    let id = 0
-    const resize = () => {
-      cancelAnimationFrame(id)
-      id = requestAnimationFrame(() => {
-        if (
-          viewport.scale !== 1 ||
-          !frame.contains(document.activeElement) ||
-          !document.activeElement?.matches('.compose input') ||
-          window.innerHeight - viewport.height < 90
-        ) {
-          frame.style.removeProperty('--keyboard-height')
-          frame.style.removeProperty('--keyboard-top')
-        } else {
-          frame.style.setProperty('--keyboard-height', viewport.height + 'px')
-          frame.style.setProperty('--keyboard-top', viewport.offsetTop + 'px')
-        }
-        if (area.current && pinned.current)
-          area.current.scrollTop = area.current.scrollHeight
-      })
-    }
-    viewport.addEventListener('resize', resize)
-    viewport.addEventListener('scroll', resize)
-    frame.addEventListener('focusin', resize)
-    frame.addEventListener('focusout', resize)
-    return () => {
-      cancelAnimationFrame(id)
-      viewport.removeEventListener('resize', resize)
-      viewport.removeEventListener('scroll', resize)
-      frame.removeEventListener('focusin', resize)
-      frame.removeEventListener('focusout', resize)
-      frame.style.removeProperty('--keyboard-height')
-      frame.style.removeProperty('--keyboard-top')
-    }
-  }, [])
+  useChatKeyboard(area, pinned)
   useEffect(() => {
     if (log.length) onOlder(log[0].id)
   }, [log, onOlder])

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Blocks,
   Folder,
@@ -10,10 +10,10 @@ import {
   Bot,
   X,
   ExternalLink,
-  Send,
   Trash2,
-  ChevronLeft,
 } from 'lucide-react'
+import { AIEntry, type Assistant } from './ai-chat'
+import { localAdapter } from '@/lib/assistant'
 import { Projects } from './projects'
 import { Planner } from './planner'
 import { SpotifyPanel } from './spotify'
@@ -29,22 +29,29 @@ const tabs = [
 ] as const
 export function Integrations({
   open,
+  ai,
+  openChat,
+  tab,
+  select,
   id,
   close,
   dev,
 }: {
+  ai: Assistant
+  openChat: () => void
+  tab: number
+  select: (n: number) => void
   open: boolean
   id: string
   dev: boolean
   close: () => void
 }) {
-  const [tab, select] = useState(0)
   useEffect(() => {
     if (location.search.includes('spotify=return')) {
       select(1)
       history.replaceState(null, '', '/')
     }
-  }, [])
+  }, [select])
   const key = 'fuzion-' + id + '-'
   return (
     <section
@@ -94,7 +101,37 @@ export function Integrations({
           <JsonTools />
           <ToolLinks storage={key + 'shortcuts'} />
         </div>
-        <div hidden={!dev || tab !== 3}>{dev && <AIChat />}</div>
+        <div hidden={!dev || tab !== 3}>
+          {dev &&
+            (ai.connection ? (
+              <>
+                <h3>AI Chat</h3>
+                <AIEntry ai={ai} onClick={openChat} />
+                <button className="primary" onClick={openChat}>
+                  Open AI chat
+                </button>
+                <small>
+                  Use the pencil in chat to change the name, personality or
+                  picture.
+                </small>
+                <button
+                  onClick={() => {
+                    if (
+                      !ai.history.length ||
+                      window.confirm(
+                        'Disconnect and clear the AI conversation and key?',
+                      )
+                    )
+                      ai.disconnect()
+                  }}
+                >
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <AISetup ai={ai} openChat={openChat} />
+            ))}
+        </div>
         <Planner
           me={id}
           storage={key + 'planner'}
@@ -267,237 +304,126 @@ function JsonTools() {
   )
 }
 
-type Message = { role: 'user' | 'assistant'; content: string }
-function AIChat() {
+function AISetup({ ai, openChat }: { ai: Assistant; openChat: () => void }) {
   const [endpoint, setEndpoint] = useState('')
   const [model, setModel] = useState('')
   const [token, setToken] = useState('')
-  const [url, connect] = useState('')
-  const [history, setHistory] = useState<Message[]>([])
-  const [draft, type] = useState('')
-  const [busy, wait] = useState(false)
   const [error, warn] = useState('')
-  const request = useRef<AbortController>()
-  const feed = useRef<HTMLDivElement>(null)
-  useEffect(() => () => request.current?.abort(), [])
-  useEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
-  }, [history, busy])
-  async function send() {
-    if (!draft.trim() || busy) return
-    const messages: Message[] = [
-      ...history,
-      { role: 'user', content: draft.trim() },
-    ]
-    const controller = new AbortController()
-    request.current = controller
-    const timeout = setTimeout(() => controller.abort(), 90000)
-    wait(true)
-    warn('')
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        signal: controller.signal,
-        redirect: 'error',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token.trim() ? { Authorization: 'Bearer ' + token.trim() } : {}),
-        },
-        body: JSON.stringify({ model: model.trim(), messages, stream: false }),
-      })
-      if (!response.ok) {
-        warn(
-          'Provider returned ' +
-            response.status +
-            '. Check the model, key and quota.',
-        )
-        return
-      }
-      const content = (await response.json())?.choices?.[0]?.message?.content
-      if (typeof content !== 'string' || !content.trim()) {
-        warn('No text reply. Check the endpoint format.')
-        return
-      }
-      setHistory([...messages, { role: 'assistant', content }])
-      type('')
-    } catch {
-      warn(
-        controller.signal.aborted
-          ? 'Request stopped.'
-          : 'Unable to reach the model. Check the URL and browser access (CORS).',
-      )
-    } finally {
-      clearTimeout(timeout)
-      wait(false)
-    }
-  }
-  if (!url)
-    return (
-      <>
-        <h3>Connect your AI</h3>
-        <div className="providers">
-          {providers.map(([name, link, keys, base]) => (
-            <div key={name}>
-              <button
-                aria-pressed={endpoint === base}
-                onClick={() => {
-                  setEndpoint(base)
-                  setToken('')
-                  setModel('')
-                  warn('')
-                  sound('switch')
-                }}
-              >
-                {name}
-              </button>
-              <a href={link} target="_blank" rel="noreferrer">
-                Open
-              </a>
-              <a href={keys} target="_blank" rel="noreferrer">
-                {base.startsWith('http:') ? 'Setup' : 'API keys'}
-                <ExternalLink />
-              </a>
-            </div>
-          ))}
-        </div>
+  return (
+    <>
+      <h3>Connect your AI</h3>
+      <div className="providers">
+        {providers.map(([name, link, keys, base]) => (
+          <div key={name}>
+            <button
+              aria-pressed={endpoint === base}
+              onClick={() => {
+                setEndpoint(base)
+                setToken('')
+                setModel('')
+                warn('')
+                sound('switch')
+              }}
+            >
+              {name}
+            </button>
+            <a href={link} target="_blank" rel="noreferrer">
+              Open
+            </a>
+            <a href={keys} target="_blank" rel="noreferrer">
+              {base.startsWith('http:') ? 'Setup' : 'API keys'}
+              <ExternalLink />
+            </a>
+          </div>
+        ))}
+      </div>
+      <button
+        className="adapterChoice"
+        aria-pressed={endpoint === localAdapter}
+        onClick={() => {
+          setEndpoint(localAdapter)
+          setToken('')
+          setModel('qwen/qwen3.5-9b')
+          warn('')
+        }}
+      >
+        <Bot />
+        FuZion local adapter
+      </button>
+      {endpoint === localAdapter ? (
+        <small>
+          For PCs running the FuZion adapter on port 1235. Use the adapter key
+          here. For a native LM Studio key, choose LM Studio instead.
+        </small>
+      ) : (
         <small>
           Select a provider to fill the endpoint. Enter your model ID below.
           Browser access depends on the provider. Local models must allow this
           site’s origin.
         </small>
-        <p>
-          Use a trusted Chat Completions endpoint that allows browser requests
-          from FuZion.
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const target = aiURL(endpoint)
-            if (!target || !model.trim()) {
-              warn(
-                'Enter a full HTTPS or localhost URL ending in /chat/completions and a model name.',
-              )
-              return
-            }
-            warn('')
-            connect(target)
-          }}
-        >
-          <label>
-            Endpoint
-            <input
-              required
-              type="url"
-              placeholder="https://host/v1/chat/completions"
-              value={endpoint}
-              onChange={(e) => {
-                setEndpoint(e.target.value)
-                setToken('')
-              }}
-            />
-          </label>
-          <label>
-            Model
-            <input
-              required
-              placeholder="Model ID"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-          </label>
-          <label>
-            API key (optional)
-            <input
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-          <small>
-            Use a restricted or temporary key. Only this AI conversation and key
-            go directly to the chosen endpoint when you send. Provider fees may
-            apply. Leaving Developer mode clears this session.
-          </small>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary">Open AI chat</button>
-        </form>
-      </>
-    )
-  return (
-    <>
-      <div className="dockRow">
-        <button
-          disabled={busy}
-          onClick={() => {
-            connect('')
-            setToken('')
-            setHistory([])
-            type('')
-            warn('')
-          }}
-        >
-          <ChevronLeft />
-          Disconnect
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => {
-            setHistory([])
-            warn('')
-          }}
-        >
-          Clear chat
-        </button>
-      </div>
-      <h3>{model}</h3>
-      <small>Sending directly to {new URL(url).origin}</small>
-      <div ref={feed} className="aiFeed" role="log">
-        {history.map((m, i) => (
-          <div key={i}>
-            <strong>{m.role === 'user' ? 'You' : 'Assistant'}</strong>
-            <p>{m.content}</p>
-          </div>
-        ))}
-        {busy && <p>Waiting for reply…</p>}
-      </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void send()
+          const target = aiURL(endpoint)
+          if (target === localAdapter && !token.trim()) {
+            warn('Enter your FuZion adapter key.')
+            return
+          }
+          if (!target || !model.trim()) {
+            warn(
+              'Enter a full HTTPS or localhost URL ending in /chat/completions and a model name.',
+            )
+            return
+          }
+          warn('')
+          ai.connect({ url: target, model: model.trim(), token: token.trim() })
+          setToken('')
+          openChat()
         }}
       >
+        <label>
+          Endpoint
+          <input
+            required
+            type="url"
+            placeholder="https://host/v1/chat/completions"
+            value={endpoint}
+            onChange={(e) => {
+              setEndpoint(e.target.value)
+              setToken('')
+            }}
+          />
+        </label>
+        <label>
+          Model
+          <input
+            required
+            placeholder="Model ID"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+          />
+        </label>
+        <label>
+          {endpoint === localAdapter
+            ? 'FuZion adapter key'
+            : 'API key (optional)'}
+          <input
+            type="password"
+            required={endpoint === localAdapter}
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </label>
+        <small>
+          Use a restricted or temporary key. Your API key stays in memory. Your
+          messages and AI profile go directly to this provider when you send.
+          Provider fees may apply.
+        </small>
         {error && <p role="alert">{error}</p>}
-        <textarea
-          aria-label="AI message"
-          placeholder="Ask your model…"
-          rows={3}
-          value={draft}
-          disabled={busy}
-          onChange={(e) => type(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === 'Enter' &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault()
-              void send()
-            }
-          }}
-        />
-        {busy ? (
-          <button type="button" onClick={() => request.current?.abort()}>
-            Stop
-          </button>
-        ) : (
-          <button disabled={!draft.trim()} className="primary">
-            <Send />
-            Send
-          </button>
-        )}
+
+        <button className="primary">Open AI chat</button>
       </form>
     </>
   )
