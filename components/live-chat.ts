@@ -6,6 +6,7 @@ import { ChatWindows, newestBatches } from '@/lib/chat-window'
 import { target } from './conversation'
 
 type LiveEvent =
+  | { event: 'agent'; thread: string; id: string }
   | {
       event: 'call'
       phase: 'ring' | 'answer' | 'end'

@@ -269,6 +269,8 @@
 }
 .fz.modal.modelShare {
   width: min(94vw, 430px);
+  max-height: 90dvh;
+  overflow-y: auto;
   padding: 24px;
   gap: 12px;
   overflow-wrap: anywhere;
@@ -279,11 +281,42 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.modelShare select,
-.modelBubble textarea {
+.fz.modal.modelShare .agentConsent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.fz.modal.modelShare .agentConsent input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--tint);
+}
+.fz.modal.modelShare label:has(select) {
+  position: relative;
+  display: block;
+}
+.fz.modal.modelShare label:has(select)::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  bottom: 20px;
+  right: 15px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.fz.modal.modelShare select {
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-text-fill-color: var(--ink);
   display: block;
   width: 100%;
-  padding: 10px;
+  padding: 10px 34px 10px 12px;
   background: var(--panel);
   border: var(--rule);
   border-radius: 10px;
@@ -295,8 +328,7 @@
   background: var(--soft);
   border: var(--rule);
 }
-.modelBubble,
-.modelBubble form {
+.modelBubble {
   display: grid;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr);
@@ -313,6 +345,37 @@
 .modelLabel {
   color: var(--tint);
   font-size: 13px;
+}
+.agentTitle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.aiBar .agentTitle {
+  flex: 1;
+}
+.aiBar .agentTitle strong,
+.agentRoute span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agentRoute small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.agentRoute {
+  padding-block: 10px;
+}
+.modelBubble .agentTitle .aiPortrait {
+  width: 38px;
+  height: 38px;
+}
+.modelBubble small {
+  line-height: 1.6;
+  color: var(--sub);
 }
 .fz article .modelLabel svg.lucide {
   width: 18px;
@@ -337,8 +400,7 @@
   flex: none;
 }
 @media (max-width: 760px) {
-  .modelShare select,
-  .modelBubble textarea {
+  .modelShare select {
     font-size: 16px;
   }
 }

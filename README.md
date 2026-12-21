@@ -61,16 +61,25 @@ snapshot of popular topics, not a general web search.
 
 ### Share AI with a friend
 
-- **Send setup** shares the provider label and model ID in an encrypted DM.
-  The recipient reviews the setup and supplies their own credentials or model.
-- **Offer live access** requires separate approval for the selected friend.
-  Keep the host tab open and active. Up to five prompts in 15 minutes use the
-  host's machine or paid provider quota. Both friends see the prompts and
-  replies in the DM. The provider receives the shared session's conversation
-  separately from the host's personal AI conversation. Select **Stop sharing**
-  to revoke early. Closing or reloading the host tab ends processing, though
-  an invite can remain visible until expiry. Use a model without privileged
-  tools or access to private files.
+Choose **AI Chat → Share AI → Share live agent**. Pick a friend and a limit
+(5 questions in 15 minutes or 25 in one hour), approve usage and send the
+invite. Keep FuZion open on the hosting device with the model running.
+Your friend taps **Open agent chat** in the DM and can return from **Shared AI**
+in Messages. They can use another network without installing the model,
+entering credentials or opening any ports. **Send setup only** still lets
+them configure the same model independently.
+
+The host browser runs each request using its configured provider, API key
+and a snapshot of the agent's name, picture and personality. This may consume
+paid quota. The guest has a separate conversation with its own context.
+The host device and provider can read guest prompts. Only share agents
+without secrets in their instructions, privileged tools or private data.
+
+The relay checks membership, turn order, expiry and host presence. It stores
+device-encrypted exchanges separately from DMs. Either participant can end
+the session. Ending deletes the relay record. Reloading or closing the host
+tab stops processing. If a device disappears unexpectedly, invites may remain
+visible until expiry. Expired records are cleared on access or the next share.
 
 ## Spotify setup
 
@@ -146,8 +155,9 @@ npx prisma db push
 npm run dev
 ```
 
-For an existing installation that only needs the AI link table, use
-[prisma/assistant.sql](prisma/assistant.sql) and regenerate Prisma Client.
+For an existing installation adding AI features, apply
+[prisma/assistant.sql](prisma/assistant.sql) followed by
+[prisma/agent-share.sql](prisma/agent-share.sql) and regenerate Prisma Client.
 
 Open [localhost:3000](http://localhost:3000) and sign in to add a friend.
 

@@ -60,6 +60,8 @@ import { ProfileMenu, SessionTimer } from './workspace'
 import { Discovery } from './discovery'
 import { useChatKeyboard } from './use-chat-keyboard'
 import { ModelBubble, readCard, ShareModel, useModelShare } from './model-share'
+import { AgentEntry, AgentChat, useSharedAgents } from './agent-chat'
+import type { RemoteAgent } from '@/lib/agent'
 import type { Preset } from '@/lib/assistant'
 import { AIConversation, AIEntry, useAssistant } from './ai-chat'
 import { Integrations } from './integrations'
@@ -129,7 +131,8 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
   const [drawer, setDrawer] = useState(false)
   const ai = useAssistant(me.id, notify)
   const [aiOpen, setAiOpen] = useState(false)
-  const sharing = useModelShare(me.id, ai.connection, data.friends, notify)
+  const guests = useSharedAgents(me.id, data.friends)
+  const closeAgent = guests.close
   const [toolTab, setToolTab] = useState(-1)
   const [tools, setTools] = useState(false)
   const prefKey = 'fuzion-space-' + me.id
@@ -280,6 +283,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           setTools(false)
           tab(!!targetThread.community)
           firstId.current = undefined
+          closeAgent()
           setAiOpen(false)
           active.current = targetThread
           select(targetThread)
@@ -296,7 +300,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     } catch {
       if (n === seq.current) disconnect(true)
     }
-  }, [thread])
+  }, [thread, closeAgent])
   useEffect(() => {
     let live = true,
       timer: ReturnType<typeof setTimeout>
@@ -369,7 +373,12 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     setDrawer(false)
     setTools(true)
   }
+  function joinAgent(agent: RemoteAgent) {
+    switchTab(false)
+    guests.open(agent)
+  }
   function pick(t: Thread | null) {
+    closeAgent()
     setAiOpen(false)
     if (t && !t.latest && !t.community && !organization.prefs.categories[t.id])
       organization.move(t.id, dev ? 'Coder' : 'Gamer')
@@ -537,6 +546,23 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     .filter((p) => !!p.community === groups)
     .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
 
+  const sharing = useModelShare(me.id, ai, data.friends, notify, stream)
+  const sharedEntries = !groups
+    ? guests.entries
+        .filter((a) =>
+          (a.name + ' ' + a.peer.name + ' Shared AI')
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+        )
+        .map((a) => (
+          <AgentEntry
+            key={a.id}
+            agent={a}
+            active={a.id === guests.current?.id}
+            onClick={() => joinAgent(a)}
+          />
+        ))
+    : []
   const showAI = aiOpen && !!ai.connection
   const sidebarOpen = mobile ? drawer : sidebar !== 'hiddenRail'
   const aiThread: Thread | null = ai.profile
@@ -569,7 +595,15 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
         <DeviceWelcome
           userId={user.id}
           paused={
-            !!(ringing || session || panel || overlay || thread || showAI)
+            !!(
+              ringing ||
+              session ||
+              panel ||
+              overlay ||
+              thread ||
+              showAI ||
+              guests.current
+            )
           }
         />
       )}
@@ -656,8 +690,8 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
       {sharing.grant && (
         <div className="liveNotice">
           <span>
-            Live AI · {sharing.grant.peer.name} · {sharing.remaining} prompts
-            left
+            {sharing.status} · {sharing.grant.name} for{' '}
+            {sharing.grant.peer.name} · {sharing.remaining} prompts left
           </span>
           <button onClick={sharing.stop}>Stop sharing</button>
         </div>
@@ -729,6 +763,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
               <ChevronRight />
             </button>
           )}
+          {sharedEntries}
           {showAIEntry && <AIEntry ai={ai} active={showAI} onClick={openAI} />}
           <small>
             {groups ? 'Your communities' : 'Direct messages'} · {list.length}
@@ -801,7 +836,16 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           </div>
         </aside>
         <section className="glass stage">
-          {showAI ? (
+          {guests.current ? (
+            <AgentChat
+              key={guests.current.id}
+              agent={guests.current}
+              me={me.id}
+              stream={stream}
+              back={() => pick(null)}
+              forget={guests.forget}
+            />
+          ) : showAI ? (
             <AIConversation
               share={() => sharing.show(true)}
               ai={ai}
@@ -809,6 +853,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             />
           ) : current ? (
             <Chat
+              join={joinAgent}
               install={reviewPreset}
               key={current.id}
               thread={current}
@@ -829,8 +874,13 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           ) : (
             <Lobby
               aiEntry={
-                aiThread && !groups ? (
-                  <AIEntry ai={ai} onClick={openAI} />
+                sharedEntries.length || (aiThread && !groups) ? (
+                  <>
+                    {sharedEntries}
+                    {aiThread && !groups && (
+                      <AIEntry ai={ai} onClick={openAI} />
+                    )}
+                  </>
                 ) : null
               }
               warm={(t) => warmChat(me.id, t)}
@@ -1057,6 +1107,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
 }
 
 function Chat({
+  join,
   install,
   organization,
   reactions,
@@ -1071,6 +1122,7 @@ function Chat({
   call,
   notify,
 }: {
+  join: (agent: RemoteAgent) => void
   install: (preset: Preset) => void
   organization: Organization
   reactions: Reaction[]
@@ -1348,6 +1400,7 @@ function Chat({
                   me={me.id}
                   peer={thread}
                   ended={ended.has(m.author.id + ':' + m.clientId)}
+                  join={join}
                   install={install}
                 />
               ) : m.file ? (

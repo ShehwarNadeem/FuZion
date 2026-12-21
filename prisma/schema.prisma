@@ -55,7 +55,26 @@ model Profile {
   updatedAt DateTime @updatedAt
 }
 
+model AgentShare {
+  id           String @id
+  hostId       String
+  host         AssistantLink @relation(fields: [hostId], references: [profileId], onDelete: Cascade)
+  friendshipId String
+  friendship   Friendship @relation(fields: [friendshipId], references: [id], onDelete: Cascade)
+  guestId      String
+  expires      DateTime
+  heartbeat    DateTime
+  maxTurns     Int
+  cursor       Int @default(0)
+  packets      String[] @default([])
+
+  @@index([expires])
+  @@index([hostId])
+  @@index([friendshipId])
+}
+
 model AssistantLink {
+  shares AgentShare[]
   profileId String @id
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   version String
@@ -111,6 +130,7 @@ model Member {
 }
 
 model Friendship {
+  shares     AgentShare[]
   id         String    @id
   senderId   String
   receiverId String
