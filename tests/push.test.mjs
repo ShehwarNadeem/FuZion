@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 
-function worker(tabs = []) {
+import nacl from 'tweetnacl'
+import { encode, seal, unseal } from '../lib/envelope.ts'
+
+function worker(tabs = [], secret) {
   const events = {},
     shown = [],
     opened = [],
@@ -13,6 +16,8 @@ function worker(tabs = []) {
     delete: (k) => flags.delete(k),
   }
   const self = {
+    openEnvelope: (key, packet) =>
+      unseal(nacl.box.keyPair.fromSecretKey(key), packet),
     addEventListener: (name, handler) => {
       events[name] = handler
     },
@@ -34,7 +39,32 @@ function worker(tabs = []) {
   }
   runInNewContext(
     readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'),
-    { self, URL, Response, caches },
+    {
+      self,
+      URL,
+      Response,
+      caches,
+      indexedDB: {
+        open: () => {
+          const read = { result: secret }
+          const request = {
+            result: {
+              close() {},
+              transaction: () => ({
+                objectStore: () => ({
+                  get() {
+                    queueMicrotask(() => read.onsuccess())
+                    return read
+                  },
+                }),
+              }),
+            },
+          }
+          queueMicrotask(() => request.onsuccess())
+          return request
+        },
+      },
+    },
   )
   function send(name, event = {}) {
     let promise
@@ -102,4 +132,62 @@ test('release alerts respect the device preference', async () => {
     await send('activate')
     assert.equal(shown.length, 1)
   }
+})
+test('preview decryption requires device opt-in and checks account, author and message context', async () => {
+  const user = nacl.box.keyPair(),
+    sender = nacl.box.keyPair()
+  const { send, shown } = worker([], user.secretKey)
+  const actor = chat.slice(6),
+    owner = 'device-user'
+  const packet = seal(sender, [encode(user.publicKey)], {
+    author: actor,
+    scope: 'dm:' + actor + ':' + owner,
+    context: 'message:1',
+    body: { text: '**Time** for tea!' },
+  })
+  const preview = { owner, actor, clientId: '1', packet, name: 'Robin' }
+  const push = async (overrides) => {
+    await send('push', {
+      data: {
+        json: () => ({
+          route: chat,
+          body: 'New message',
+          preview: { ...preview, ...overrides },
+        }),
+      },
+    })
+    return shown.at(-1)
+  }
+  assert.equal((await push()).body, 'New message')
+  await send('message', { data: { type: 'preview-account', id: owner } })
+  assert.equal((await push()).body, 'Time for tea!')
+  for (const change of [
+    { actor: 'other' },
+    { clientId: '2' },
+    { owner: 'other' },
+    { packet: 'broken' },
+  ])
+    assert.equal((await push(change)).body, 'New message')
+  await send('message', { data: { type: 'preview-account', id: null } })
+  assert.equal((await push()).body, 'New message')
+})
+test('call push alerts open the caller and label expired invites as missed', async () => {
+  const { send, shown } = worker()
+  const push = (expires) =>
+    send('push', {
+      data: {
+        json: () => ({
+          route: chat,
+          title: 'FuZion · Voice call',
+          call: 'id',
+          expires,
+          body: 'Robin is calling',
+        }),
+      },
+    })
+  await push(Date.now() + 30000)
+  assert.equal(shown.at(-1).tag, 'call-id')
+  assert.equal(shown.at(-1).data.route, chat)
+  await push(Date.now() - 1)
+  assert.match(shown.at(-1).body, /missed/)
 })

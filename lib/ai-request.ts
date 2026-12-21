@@ -1,3 +1,5 @@
+import { readAnswer } from './stream-answer'
+import { localAdapter } from './assistant'
 import {
   buildTurns,
   wantsTrends,
@@ -13,6 +15,7 @@ export async function askModel(
   turns: Turn[],
   signal: AbortSignal,
   forceTrends = false,
+  progress?: (value: string) => void,
 ): Promise<Turn> {
   const { url, model, token } = connection
   const trending = forceTrends || wantsTrends(turns.at(-1)?.content || '')
@@ -26,21 +29,29 @@ export async function askModel(
     }
   }
   const messages = buildTurns(profile, turns, url, sources, trending)
-  const response = await fetch(url, {
-    method: 'POST',
-    signal,
-    redirect: 'error',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-    },
-    body: JSON.stringify({ model, messages, stream: false }),
-  })
+  const request = (stream: boolean) =>
+    fetch(url, {
+      method: 'POST',
+      signal,
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
+      body: JSON.stringify({ model, messages, stream }),
+    })
+  // The FuZion loopback adapter only supports completed replies.
+  const stream = !!progress && url !== localAdapter
+  let response = await request(stream)
+  if (
+    stream &&
+    [400, 422].includes(response.status) &&
+    /stream/i.test(await response.clone().text())
+  )
+    response = await request(false)
   if (!response.ok) throw new Error(String(response.status))
-  const content = (await response.json())?.choices?.[0]?.message?.content
-  if (typeof content !== 'string' || !content.trim())
-    throw Error('Empty response')
+  const content = await readAnswer(response, progress)
   return { role: 'assistant', content, ...(trending ? { sources } : {}) }
 }

@@ -1,4 +1,5 @@
 'use client'
+import { MessageText } from './message-text'
 import { useCallback, useState, useRef, useEffect } from 'react'
 import { ArrowLeft, Radio, Send, Unplug } from 'lucide-react'
 import { z } from 'zod'
@@ -219,7 +220,7 @@ export function AgentChat({
         {turns.map((t, i) => (
           <article className={t.role === 'user' ? 'mine' : ''} key={i}>
             <strong>{t.role === 'user' ? 'You' : agent.name}</strong>
-            <p>{t.content}</p>
+            <MessageText text={t.content} />
           </article>
         ))}
         {waiting && state === 'online' && (

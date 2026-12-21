@@ -318,6 +318,11 @@ export async function runAction(
       id: dialed.id,
       video: !!video,
     }).catch(() => {})
+    notifyDevices('call', me, peer, {
+      call: dialed.id,
+      video: !!video,
+      name: author?.name || 'A friend',
+    })
     return ok(dialed)
   }
   const target = community

@@ -1,4 +1,5 @@
 'use client'
+import { MessageText } from './message-text'
 import { useEffect, useState, useRef } from 'react'
 import { z } from 'zod'
 import { Bot, Radio, Share2 } from 'lucide-react'
@@ -405,7 +406,7 @@ export function ModelBubble({
     const timer = setInterval(() => tick(Date.now()), 5000)
     return () => clearInterval(timer)
   }, [live, ended])
-  if (!info) return <p>{row.text}</p>
+  if (!info) return <MessageText text={row.text} />
   const mine = me === row.author.id
   if (info.kind === 'question' || info.kind === 'answer' || info.kind === 'end')
     return (
@@ -418,7 +419,7 @@ export function ModelBubble({
               ? 'Question for shared AI'
               : 'Access closed'}
         </strong>
-        <p>{row.text}</p>
+        <MessageText text={row.text} />
       </>
     )
   if (info.kind === 'agent') {

@@ -1,4 +1,5 @@
 'use client'
+import { MessageText } from './message-text'
 
 import { useRef, useState, useEffect, useMemo } from 'react'
 import {
@@ -56,10 +57,12 @@ export function useAssistant(id: string, notify: (message: string) => void) {
   const [history, setHistory] = useState<Turn[]>([])
   const [draft, type] = useState('')
   const [error, warn] = useState('')
+  const [partial, preview] = useState('')
   const [busy, wait] = useState(false)
   function clear() {
     request.current?.abort()
     request.current = undefined
+    preview('')
     wait(false)
     setHistory([])
     type('')
@@ -274,6 +277,8 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     request.current = controller
     const timeout = setTimeout(() => controller.abort(), 90000)
     wait(true)
+    preview('')
+    sound('send')
     warn('')
     try {
       const reply = await askModel(
@@ -282,8 +287,12 @@ export function useAssistant(id: string, notify: (message: string) => void) {
         messages,
         controller.signal,
         trends,
+        (chunk) => {
+          if (request.current === controller) preview(chunk)
+        },
       )
       if (request.current !== controller) return
+      sound('reply')
       setHistory([...messages, reply])
       type('')
     } catch (e) {
@@ -305,6 +314,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
       clearTimeout(timeout)
       if (request.current === controller) {
         request.current = undefined
+        preview('')
         wait(false)
       }
     }
@@ -328,6 +338,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     draft,
     type,
     busy,
+    partial,
     error,
     send,
     stop: () => request.current?.abort(),
@@ -360,6 +371,11 @@ export function AIEntry({
 }
 
 const personalities = {
+  Quick:
+    'Lead with the answer in one sentence. Add only essential steps. If I ask for code, show the smallest working example.',
+  Duo: 'Be my upbeat gaming duo. Give short tactical calls, one clear plan, and an occasional playful line. Never invent game stats.',
+  Reviewer:
+    'Think like a senior engineer. Show the most important issue first, a concrete fix, and how to test it.',
   Mentor:
     'Be a patient mentor. Explain why, use small examples and check my understanding.',
   Teammate:
@@ -503,8 +519,9 @@ export function AIConversation({
     [history],
   )
   useEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
-  }, [history, busy])
+    if (feed.current && (pinned.current || (busy && !ai.partial)))
+      feed.current.scrollTop = feed.current.scrollHeight
+  }, [history, busy, ai.partial])
   if (!profile || !connection) return null
   return (
     <>
@@ -599,7 +616,7 @@ export function AIConversation({
         {history.map((turn, i) => (
           <article className={turn.role === 'user' ? 'mine' : ''} key={i}>
             <strong>{turn.role === 'user' ? 'You' : profile.name}</strong>
-            <p>{turn.content}</p>
+            <MessageText text={turn.content} />
             {turn.sources && (
               <details className="aiSources">
                 <summary>
@@ -620,16 +637,23 @@ export function AIConversation({
           <>
             <article className="mine">
               <strong>You</strong>
-              <p>{ai.draft}</p>
+              <MessageText text={ai.draft} />
             </article>
-            <article className="typingBubble" aria-label="AI is typing">
-              <strong>{profile.name}</strong>
-              <p>
-                <i />
-                <i />
-                <i />
-              </p>
-            </article>
+            {ai.partial ? (
+              <article>
+                <strong>{profile.name}</strong>
+                <MessageText text={ai.partial} />
+              </article>
+            ) : (
+              <article className="typingBubble" aria-label="AI is typing">
+                <strong>{profile.name}</strong>
+                <p>
+                  <i />
+                  <i />
+                  <i />
+                </p>
+              </article>
+            )}
           </>
         )}
       </div>

@@ -13,17 +13,28 @@ const labels = {
   messages: 'Direct messages',
   communities: 'Community messages & new members',
   updates: 'Friend requests & app updates',
+  calls: 'Incoming voice & video calls',
+  previews: 'Show sender and message on the lock screen',
 }
-const defaults = { messages: true, communities: true, updates: true }
+const defaults = {
+  messages: true,
+  communities: true,
+  updates: true,
+  calls: true,
+  previews: false,
+}
 type Options = typeof defaults
 const storageKey = 'fuzion-push-v1'
 
 function readChoice() {
   try {
-    return JSON.parse(localStorage.getItem(storageKey) || 'null') as {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null') as {
       userId: string
       preferences: Options
     } | null
+    return saved
+      ? { ...saved, preferences: { ...defaults, ...saved.preferences } }
+      : null
   } catch {
     return null
   }
@@ -93,6 +104,7 @@ export async function disconnectPush() {
   const worker = await navigator.serviceWorker?.getRegistration()
   if (!worker) return
   worker.active?.postMessage({ type: 'release-alerts', enabled: false })
+  worker.active?.postMessage({ type: 'preview-account', id: null })
   const subscription = await worker.pushManager?.getSubscription()
   if (subscription) {
     void pushRequest('remove', subscription).catch(() => {})
@@ -107,7 +119,8 @@ async function enable(userId: string, preferences: Options, restoring = false) {
     fetch('/api/push', { cache: 'no-store' }),
     navigator.serviceWorker.register('/sw.js', { scope: '/' }),
   ])
-  const key = response.ok && (await response.json()).key
+  if (!response.ok) throw Error('Push unavailable')
+  const { key, profileId } = await response.json()
   if (!key) throw Error('Missing key')
   const worker = await navigator.serviceWorker.ready
   const applicationServerKey = Uint8Array.from(
@@ -148,6 +161,11 @@ async function enable(userId: string, preferences: Options, restoring = false) {
   try {
     checkChoice()
     await pushRequest('save', subscription, preferences, userId)
+    checkChoice()
+    worker.active?.postMessage({
+      type: 'preview-account',
+      id: preferences.previews ? profileId : null,
+    })
     if (!restoring) remember(userId, preferences, worker)
     return subscription
   } catch (e) {

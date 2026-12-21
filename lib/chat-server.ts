@@ -106,6 +106,10 @@ export async function submitChat(
       community ? 'community' : 'message',
       author.id,
       community || peer!,
+      {
+        name: author.name,
+        message: { id: saved.id, clientId, packet, devices },
+      },
     )
     const { id, createdAt, sticker } = saved
     return { id, createdAt, sticker, clientId, text }

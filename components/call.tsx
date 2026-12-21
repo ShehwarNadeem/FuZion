@@ -18,6 +18,7 @@ import {
   Monitor,
   MonitorOff,
 } from 'lucide-react'
+import { CallMobile } from './call-mobile'
 import { backupCall } from '@/lib/backup-call'
 import { newVoiceKeys, VoiceKeys } from '@/lib/media-packets'
 import { Avatar } from './lobby'
@@ -797,6 +798,27 @@ export function Call({
       switchDevice(false)
     }
   }
+  function toggleMic() {
+    if (switching || !micReady) return
+    if (mic.current) mic.current.enabled = muted
+    if (channel.current?.readyState === 'open')
+      channel.current.send(muted ? 'unmuted' : 'muted')
+    backup.current?.state()
+    mute(!muted)
+    sound(muted ? 'on' : 'off')
+  }
+  function resumeCall() {
+    const play = usingBackup ? backup.current?.play() : audio.current?.play()
+    void play?.then(() => block(false)).catch(() => block(true))
+    if (remoteVideo && !usingBackup) void remote.current?.play().catch(() => {})
+    if (mode) void local.current?.play().catch(() => {})
+    if (mic.current?.readyState === 'ended')
+      setNotice('Microphone stopped. Choose an input in call settings.')
+    if (mode && visual.current?.readyState === 'ended') {
+      void change('')
+      setNotice('Capture stopped. Start it again to resume sharing.')
+    }
+  }
   return (
     <div
       className="call liveCall"
@@ -805,6 +827,24 @@ export function Call({
       aria-label={'Call with ' + peer.name}
       data-connected={status === 'Connected'}
     >
+      <CallMobile
+        connected={status === 'Connected'}
+        muted={muted}
+        mode={mode}
+        remoteVideo={remoteVideo}
+        remote={remote}
+        canvas={canvas}
+        backup={usingBackup}
+        output={
+          list.find((d) => d.kind === 'audiooutput' && d.deviceId === output)
+            ?.label || ''
+        }
+        peer={peer.name}
+        finish={() => finish()}
+        toggle={toggleMic}
+        notice={setNotice}
+        resume={resumeCall}
+      />
       <audio ref={audio} autoPlay />
       <video
         ref={remote}
@@ -887,6 +927,11 @@ export function Call({
       {prefs && (
         <section className="deviceSheet">
           <h3>Call settings</h3>
+          <small>
+            Use Mini view for incoming video where available. Phones may pause
+            calls or stop camera and screen sharing in the background. On voice
+            calls use Hide screen at your ear, then double tap to return.
+          </small>
           <div className="routeStatus">
             {internetRequested ? <Globe /> : <Radio />}
             {usingBackup
@@ -1025,14 +1070,7 @@ export function Call({
           aria-label={muted ? 'Unmute' : 'Mute'}
           aria-pressed={muted}
           disabled={switching || !micReady}
-          onClick={() => {
-            if (mic.current) mic.current.enabled = muted
-            if (channel.current?.readyState === 'open')
-              channel.current.send(muted ? 'unmuted' : 'muted')
-            backup.current?.state()
-            mute(!muted)
-            sound(muted ? 'on' : 'off')
-          }}
+          onClick={toggleMic}
         >
           {muted ? <MicOff /> : <Mic />}
           <span>{muted ? 'Unmute' : 'Mute'}</span>

@@ -24,6 +24,8 @@ model PushSubscription {
   messages    Boolean @default(true)
   communities Boolean @default(true)
   updates     Boolean @default(true)
+  calls       Boolean @default(true)
+  previews    Boolean @default(false)
 
   @@index([profileId])
 }

@@ -38,10 +38,18 @@ Developer mode includes an Integrations panel.
   LM Studio uses port 1234 by default. The separate FuZion local adapter preset
   requires an adapter already running on port 1235 and its own key.
 
+Type `**bold**` in messages to emphasize text. Backticks preserve inline code.
+Under **Settings → Preferences**, pick an icon for the header and intro, a
+launch animation, Spring or Calm transitions and sounds for messages, calls
+and startup. Your device controls sounds for background push notifications.
+
 ## AI Chat
 
 Select **Integrations → AI chat** in Developer mode to connect. Use the pencil
-in Messages to change the AI's name, personality or picture. The conversation
+in Messages to change the AI's name, personality or picture. Try Quick for
+a short response, Reviewer for code or Duo for gaming. Compatible direct
+providers can stream replies. The local adapter and shared agents return
+completed replies. The conversation
 stays available in both modes after reload. Disconnect unlinks it from your
 account. Clear chat only removes conversation history on this device.
 
@@ -86,7 +94,11 @@ visible until expiry. Expired records are cleared on access or the next share.
 Open **Integrations → Spotify**, paste a Spotify share link, select **Open
 player** and press Play. Save playlist links under **My playlists**. The
 embedded player works without setting up a Spotify developer app. For optional
-linked playback, expand **Link Spotify Premium**.
+linked playback, expand **Link Spotify Premium**. Embeds may play previews.
+For mobile background audio, launch **Open in Spotify**, or open Spotify on
+your phone and pick it in **Play on** after linking Premium. Start a track
+or select **Move playback here** to transfer existing playback. Spotify plays
+the music on the selected device while FuZion acts as a remote.
 
 Register FuZion in the [Spotify dashboard](https://developer.spotify.com/dashboard)
 with Web API and Web Playback SDK access and the exact redirect URI
@@ -173,7 +185,13 @@ first 650 ms. After that it skips the chime for this launch.
 For a separate deployment, generate one VAPID pair using
 `npx web-push generate-vapid-keys`. Store the private key only in the server
 environment. Keep the pair stable across releases. Push requires HTTPS outside
-localhost. Alerts contain generic descriptions and navigation targets.
+localhost. Voice and video calls have a dedicated alert setting. Message
+alerts are generic by default. To display text on the lock screen, enable
+**Show sender and message on the lock screen** for that device. The worker
+reads encrypted content using the registered device key. Large messages may
+require a valid session. Missing keys or opt-out restore generic alerts.
+Run `npm run dev` or `npm run build` to generate the worker dependency.
+For an existing database, apply [notification options](prisma/notification-options.sql).
 To announce a release, increment the shell version in `public/sw.js`.
 Opted-in devices show the update when the new worker activates.
 
@@ -203,6 +221,13 @@ Deleting a message removes its stored content and attachment. Recipients may
 have already saved copies.
 
 ## Calls
+
+Use **Mini view** on supported browsers to keep incoming video visible. FuZion
+requests a screen wake lock during visible video calls and presentations,
+registers media controls where supported and resumes playback on return.
+Mobile operating systems can suspend web apps or stop camera and screen capture.
+During a voice call, **Hide screen** blocks accidental touches. Double tap to
+restore controls. Automatic covering requires proximity events from the device.
 
 Callers can use different Wi-Fi networks or mobile data. Keep FuZion open
 on both devices. FuZion first tries direct WebRTC with Google and Cloudflare

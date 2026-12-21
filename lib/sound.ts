@@ -1,7 +1,27 @@
 import { Cue, renderTone, sampleRate } from './tones'
 
+export const toneOptions = {
+  launch: {
+    launch: 'Aurora',
+    orbit: 'Orbit',
+    dawn: 'Daybreak',
+    arcade: 'Arcade',
+  },
+  message: {
+    message: 'Crystal',
+    droplet: 'Droplet',
+    ping: 'Ping',
+    pebble: 'Pebble',
+  },
+  ring: { ring: 'FuZion', signal: 'Signal', drift: 'Drift', blitz: 'Blitz' },
+} as const
+export type ToneKey = keyof typeof toneOptions
 export const defaultSound = {
   enabled: true,
+  selected: { message: 'message', launch: 'launch', ring: 'ring' } as Record<
+    ToneKey,
+    string
+  >,
   volume: 45,
   interface: true,
   alerts: true,
@@ -11,6 +31,7 @@ export type SoundSettings = typeof defaultSound
 type Group = 'interface' | 'alerts' | 'calls'
 function group(cue: Cue): Group {
   switch (cue) {
+    case 'reply':
     case 'message':
     case 'reminder':
     case 'hydrate':
@@ -26,6 +47,11 @@ function group(cue: Cue): Group {
     default:
       return 'interface'
   }
+}
+export function previewSound(cue: ToneKey) {
+  lastAlert = -Infinity
+  for (const tone of Object.keys(toneOptions) as ToneKey[]) stopSound(tone)
+  sound(cue)
 }
 let settings = defaultSound
 let context: AudioContext | undefined
@@ -139,6 +165,8 @@ export function sound(cue: Cue) {
 }
 
 function clip(cue: Cue, ctx: AudioContext) {
+  if (cue === 'ring' || cue === 'launch' || cue === 'message')
+    cue = settings.selected[cue] as Cue
   let buffer = clips.get(cue)
   if (!buffer) {
     const samples = renderTone(cue)

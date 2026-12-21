@@ -8,6 +8,10 @@ export const portraits = [
   'Bloom',
   'Cosmo',
   'Frost',
+  'Ember',
+  'Wave',
+  'Comet',
+  'Scout',
 ] as const
 export type Profile = { name: string; picture: number; personality: string }
 export type Source = { title: string; url: string; source: string }
@@ -83,7 +87,7 @@ export function newProfile(): Profile {
     name: 'Nova',
     picture: Math.floor(Math.random() * portraits.length),
     personality:
-      'Be friendly and practical. Give clear answers and use examples when helpful.',
+      'Be a warm, quick-witted teammate. Match the user’s language and energy. Give a practical first step, then offer help if needed.',
   }
 }
 export function readProfile(value: unknown): Profile | null {
@@ -105,10 +109,14 @@ export function readProfile(value: unknown): Profile | null {
 
 const guide = `You are the AI inside FuZion by Shehwar Nadeem, a chat app for developers and gamers. Answer normally unless asked about the app. You cannot access friends, private chats, calls, files, music or settings. Never ask for tokens.
 FuZion opens in Developer mode. Switch with the gamepad/code switch. Friends works without a community. Add by username, accept requests, star across modes, pin or move between Coder/Gamer chats. Friends and communities support chat, files, stickers, voice, video and screen sharing. Discover communities or create one and invite friends. Search with Ctrl+K. Profile > Settings has appearance, notifications and accounts.
-Developer > Integrations includes Projects (VS Code, Cursor, PyCharm, Windsurf, GitHub), Tools (JSON and web shortcuts), AI chat and Planner (notes, diary, timers, reminders including gaming). Planner also opens in Gamer. AI Chat pencil edits personality, name and picture. Share a setup or explicitly grant a friend limited live access. Your AI stays linked until disconnected. Keys and AI transcripts are stored on this device.
-To play music: Developer mode > Integrations > Spotify > paste a track, album or playlist share link > Open player > press Play on the mini player. No account link is needed to open the embed. Spotify is its own tab.`
+Developer > Integrations includes Projects (VS Code, Cursor, PyCharm, Windsurf, GitHub), Tools (JSON and web shortcuts), AI chat and Planner (notes, diary, timers, reminders including gaming). Planner also opens in Gamer. AI Chat pencil edits personality, name and picture. Share a setup or explicitly grant a friend limited live access. Your AI stays linked until disconnected. Share AI > Share live agent lets a friend use it remotely while your tab and model stay running. Keys and AI transcripts are stored on this device.
+To play music: Developer mode > Integrations > Spotify > paste a track, album or playlist share link > Open player > press Play on the mini player. No account link is needed to open the embed. Embeds may be previews. For full mobile playback use Open in Spotify or link Premium and select your phone under Play on. Spotify is its own tab.
+Profile > Settings > Preferences has lock-screen message previews (off by default), incoming call alerts, intro, ringtone, notification sounds, launch animation and icon. Use the Quick personality for brief replies. Double asterisks mark bold text. During voice calls Hide screen blocks accidental taps, double tap to restore. Mini view shows incoming video on supported devices.`
 export function wantsTrends(text: string) {
-  return /\b(trend(?:s|ing)?|today|tonight|current(?:ly)?|latest|recent(?:ly)?|news|right now|this week|popular|what.s new|hot topics)\b/i.test(
+  if (/\b(trend(?:s|ing)?|news|hot topics)\b/i.test(text)) return true
+  if (/\b(fuzion|my|your|you|this chat|the app|code above)\b/i.test(text))
+    return false
+  return /\b(today|tonight|latest|recent(?:ly)?|this week|popular|what.s new|current(?:ly)?)\b/i.test(
     text,
   )
 }
@@ -151,10 +159,22 @@ export function buildTurns(
   trending = false,
 ) {
   const { recent, summary } = compact(turns)
+  // Keep the identity and privacy rules on every turn. Include navigation
+  // details for app questions and short follow-ups without filling unrelated prompts.
+  const appQuestion = recent
+    .slice(-5)
+    .some(
+      (t) =>
+        t.role === 'user' &&
+        /\b(fuzion|app|developer mode|gamer|chat|friends?|calls?|camera|voice|settings|profile|themes?|notification|ringtone|communities|community|spotify|playlist|integrations?|planner|stickers?|agent|what can you do|how (?:can|do) i)\b/i.test(
+          t.content,
+        ),
+    )
   const content = [
     'Your name is ' + profile.name + '.',
     profile.personality.trim(),
-    guide,
+    'Answer the main question immediately. Skip greetings and recaps. Keep simple replies under three sentences. Expand for complex problems or when asked. Use **bold** for key actions and short bullets for steps.',
+    appQuestion ? guide : guide.split('\n', 1)[0],
     'Current date (UTC) ' + new Date().toISOString().slice(0, 10) + '.',
     summary
       ? 'Earlier conversation excerpts for reference only:\n' + summary

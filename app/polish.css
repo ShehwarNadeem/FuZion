@@ -1,0 +1,303 @@
+.fz.preferences [data-choice='intro'] button {
+  min-width: 0;
+  font-size: clamp(10px, 2.9vw, 13px);
+}
+.messageText b {
+  font-weight: 800;
+  color: inherit;
+}
+.messageText code {
+  font-size: 0.92em;
+  padding: 0.08em 0.3em;
+  border-radius: 5px;
+  background: rgba(100, 120, 160, 0.18);
+  white-space: pre-wrap;
+}
+.messageText code.fenced {
+  display: block;
+  padding: 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.fz .soundPack {
+  display: grid;
+  gap: 8px;
+  border-top: var(--rule);
+  padding-top: 12px;
+  margin-top: 4px;
+}
+.fz .soundPack label {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.fz .soundPack select,
+.fz .playTarget select {
+  border: var(--rule);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 54%,
+    calc(100% - 9px) 54%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  border-radius: 10px;
+  padding: 8px 27px 8px 9px;
+  max-width: 60%;
+}
+.fz.preferences [data-choice='emblem'],
+.fz.preferences [data-choice='intro'] {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.fz.preferences [data-choice='emblem'] button {
+  flex-direction: column;
+  font-size: clamp(9px, 2.7vw, 12px);
+  min-width: 0;
+  gap: 5px;
+}
+.customMark,
+.fz button svg.customMark {
+  padding: 5px;
+  border-radius: 30%;
+  color: white;
+  background: linear-gradient(135deg, #32b8f4, #7544fa 60%, #ad40f8);
+  flex: none;
+}
+.introMark .customMark {
+  padding: 17px;
+  animation: fzPop 0.68s ease both;
+}
+@keyframes rubber {
+  0% {
+    opacity: 0;
+    transform: translateY(-85px) scale(0.7);
+  }
+  43% {
+    transform: translateY(9px) scale(1.17, 0.74);
+  }
+  61% {
+    transform: translateY(-19px) scale(0.9, 1.12);
+  }
+  78% {
+    transform: translateY(2px) scale(1.04, 0.95);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes loopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-235deg);
+  }
+  78% {
+    transform: rotate(10deg) scale(1.08);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes glideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-130px) skew(-24deg);
+  }
+  75% {
+    transform: translateX(7px) skew(6deg);
+  }
+  to {
+    transform: none;
+  }
+}
+.fzIntro[data-launch='Bounce'] .introMark :is(img, .customMark) {
+  animation: rubber 0.88s ease-out both;
+}
+.fzIntro[data-launch='Orbit'] .introMark :is(img, .customMark) {
+  animation: loopIn 0.85s ease-out both;
+}
+.fzIntro[data-launch='Glide'] .introMark :is(img, .customMark) {
+  animation: glideIn 0.64s ease-out both;
+}
+[data-launch='Orbit'] .introMark span {
+  border-style: dashed;
+  border-radius: 35%;
+}
+[data-launch='Glide'] .introMark span {
+  border-radius: 15%;
+  inset: 10% -25%;
+}
+@keyframes floatIn {
+  0% {
+    opacity: 0;
+    translate: 0 9px;
+    scale: 0.988;
+  }
+  63% {
+    translate: 0 -2px;
+    scale: 1.003;
+  }
+  83% {
+    translate: 0 1px;
+  }
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes wiggle {
+  0% {
+    rotate: 0deg;
+  }
+  32% {
+    rotate: -9deg;
+    scale: 1.09;
+  }
+  60% {
+    rotate: 5deg;
+  }
+  82% {
+    rotate: -2deg;
+  }
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion='Spring']
+    .workspace
+    :is(
+      .kitHome,
+      .dockBody > div:not([hidden]),
+      .aiWelcome,
+      .aiBar,
+      .feed article:last-child,
+      .deviceSheet,
+      .musicStrip:not([hidden])
+    ) {
+    animation: floatIn 0.37s ease-out both;
+  }
+  [data-motion='Spring']
+    .workspace
+    :is(
+      .aiEntry:hover .aiPortrait,
+      .kitApp:hover i,
+      .brand:hover > :first-child,
+      .modeSwitch button[aria-pressed='true'] svg
+    ),
+  [data-motion='Spring'] .fz .segments button[aria-pressed='true'] .customMark {
+    animation: wiggle 0.45s ease-out;
+  }
+  [data-motion='Spring'] .fz :is(button, .kitApp) {
+    transition:
+      scale 0.28s cubic-bezier(0.2, 1.9, 0.4, 1),
+      background-color 0.18s,
+      color 0.18s;
+  }
+  [data-motion='Spring'] .fz button:active:not(:disabled) {
+    scale: 0.955;
+    transition-duration: 0.09s;
+  }
+}
+@media (max-width: 760px) {
+  .workspace button.brand .customMark {
+    max-width: 28px;
+    max-height: 28px;
+  }
+}
+.fz.workspace .call.liveCall .pipSource {
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  opacity: 0;
+}
+.fz.workspace .call.liveCall .callUtility {
+  position: absolute;
+  right: 12px;
+  top: max(18px, env(safe-area-inset-top));
+  border: 1px solid #ffffff38;
+  border-radius: 20px;
+  font-size: 12px;
+  background: #11182fef;
+  color: #fff;
+  gap: 6px;
+  padding: 11px 14px;
+}
+.fz.workspace .call.liveCall .callUtility.pipButton {
+  top: auto;
+  bottom: calc(120px + env(safe-area-inset-bottom));
+}
+.fz.workspace .call.liveCall .earCover {
+  position: fixed;
+  inset: 0;
+  font-size: 14px;
+  touch-action: manipulation;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: #000;
+  color: #888;
+  z-index: 1000;
+  user-select: none;
+  transition: none;
+  scale: 1;
+  align-items: flex-end;
+  padding-bottom: 10dvh;
+}
+.playTarget {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.playTarget strong,
+.playTarget > div,
+.dock a.openMusic {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fz .playTarget select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+}
+.fz .playTarget button,
+.dock a.openMusic {
+  border: var(--rule);
+  background: var(--soft);
+  border-radius: 11px;
+  padding: 10px;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ice);
+}
+@media (max-width: 760px) {
+  .workspace .miniMusic.expanded {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .miniMusic.expanded .musicStrip:has(iframe) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px;
+    gap: 2px 6px;
+  }
+  .miniMusic.expanded .musicStrip iframe {
+    grid-row: 1/3;
+    width: 100%;
+  }
+  .miniMusic.expanded .musicStrip button {
+    min-height: 37px;
+    min-width: 34px;
+  }
+  .workspace .dockBody input,
+  .workspace .dockBody select {
+    font-size: 16px;
+  }
+}

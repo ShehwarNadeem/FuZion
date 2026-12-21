@@ -1,6 +1,7 @@
 'use client'
+import { MessageText } from './message-text'
 import { useUser } from '@clerk/nextjs'
-import Image from 'next/image'
+import { BrandMark } from './appearance'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Trash2,
@@ -579,6 +580,18 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     (aiThread.name + ' AI Chat').toLowerCase().includes(search.toLowerCase())
   const caller = data.friends.find((f) => f.id === data.ring?.caller)
   const ringing = !session && caller ? data.ring?.id : undefined
+  useEffect(() => {
+    if (!ringing) return
+    return () => {
+      void navigator.serviceWorker
+        ?.getRegistration()
+        ?.then((worker) =>
+          worker?.getNotifications?.({ tag: 'call-' + ringing }),
+        )
+        .then((alerts) => alerts?.forEach((alert) => alert.close()))
+        .catch(() => {})
+    }
+  }, [ringing])
   const count = data.incoming.length
   const add = () => show(groups ? 'create' : 'request')
   return (
@@ -614,7 +627,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
             className="brand"
             onClick={() => switchTab(false)}
           >
-            <Image src="/fuzion.svg" width={36} height={36} alt="" />
+            <BrandMark />
             <span>FuZion</span>
           </button>
           <div role="group" aria-label="Workspace mode" className="modeSwitch">
@@ -1418,7 +1431,7 @@ function Chat({
               ) : m.sticker ? (
                 <Spark mood={m.text} />
               ) : (
-                <p>{m.text}</p>
+                <MessageText text={m.text} />
               )}
               <div className="messageMeta">
                 <small>
@@ -1467,7 +1480,11 @@ function Chat({
                 'Sending…'
               )}
             </small>
-            {m.sticker ? <Spark mood={m.text} /> : <p>{m.text}</p>}
+            {m.sticker ? (
+              <Spark mood={m.text} />
+            ) : (
+              <MessageText text={m.text} />
+            )}
           </article>
         ))}
         {typing && (

@@ -10,6 +10,10 @@ const colors = [
   ['#94535c', '#ffbaab', '#ffd44e'],
   ['#342e81', '#7a8dff', '#f9bd60'],
   ['#096375', '#8ff5fd', '#bcf8ff'],
+  ['#7f1d1d', '#fb8058', '#ffe59d'],
+  ['#1854a5', '#5ef3d3', '#67e8f9'],
+  ['#682ca2', '#ec99ff', '#fbdf94'],
+  ['#285224', '#caf56a', '#c2faad'],
 ]
 export function AIPortrait({ picture }: { picture: number }) {
   const id = useId().replace(/:/g, '')
@@ -60,6 +64,34 @@ export function AIPortrait({ picture }: { picture: number }) {
           strokeWidth="2.5"
           strokeLinejoin="round"
         >
+          {design === 'Ember' && (
+            <path
+              fill={led}
+              d="M24 30Q20 18 32 11L31 19L45 3Q44 12 53 17L56 12Q62 23 53 30Z"
+            />
+          )}
+          {design === 'Wave' && (
+            <path d="M16 31Q21 11 43 10L38 16Q49 9 65 16L51 23L65 25L58 39Z" />
+          )}
+          {design === 'Comet' && (
+            <ellipse
+              cx="40"
+              cy="15"
+              rx="24"
+              ry="6"
+              transform="rotate(-9 40 15)"
+              fill="none"
+              stroke={led}
+              strokeWidth="4"
+            />
+          )}
+          {design === 'Scout' && (
+            <>
+              <path d="M26 26L17 12M54 26L63 12" strokeWidth="4" />
+              <circle fill={led} cx="17" cy="11" r="6" />
+              <circle fill={led} cx="63" cy="11" r="6" />
+            </>
+          )}
           {design === 'Orbit' && (
             <>
               <path d="M40 26V15" />
@@ -129,7 +161,10 @@ export function AIPortrait({ picture }: { picture: number }) {
           fill="#11172e"
         />
         <g stroke={led} strokeLinecap="round" strokeWidth="4" fill="none">
-          {design === 'Lynx' || design === 'Echo' ? (
+          {design === 'Lynx' ||
+          design === 'Echo' ||
+          design === 'Wave' ||
+          design === 'Scout' ? (
             <path d="M25 45q4-10 8 0m14 0q4-10 8 0" />
           ) : design === 'Pixel' ? (
             <path d="M26 39l6 5-6 4m28-9-6 5 6 4" />

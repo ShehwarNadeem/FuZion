@@ -3,6 +3,9 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Music2,
+  Smartphone,
+  RefreshCw,
+  ExternalLink,
   Clipboard,
   Copy,
   Headphones,
@@ -14,6 +17,7 @@ import {
   SkipForward,
   X,
 } from 'lucide-react'
+import { sound } from '@/lib/sound'
 import { spotifyURL } from '@/lib/connectors'
 import {
   authorize,
@@ -35,6 +39,12 @@ export function SpotifyPanel({ storage }: { storage: string }) {
     [name, setName] = useState('')
   const [track, setTrack] = useState<Playback | null>(null),
     [device, ready] = useState('')
+  const [outputs, setOutputs] = useState<
+    { id: string; name: string; type: string }[]
+  >([])
+  const [target, selectOutput] = useState('')
+  const [remote, setRemote] = useState<Playback | null>(null)
+  const destination = target || device
   const [error, warn] = useState(''),
     [busy, wait] = useState(false)
   const [input, type] = useState(''),
@@ -118,6 +128,67 @@ export function SpotifyPanel({ storage }: { storage: string }) {
       )
     return response.status === 204 ? null : response.json().catch(() => null)
   }
+  async function devices() {
+    const data = await api('me/player/devices')
+    setOutputs(
+      (data?.devices || []).filter(
+        (v: { id: string; is_restricted: boolean }) => v.id && !v.is_restricted,
+      ),
+    )
+  }
+  const refresh = useRef<() => void>()
+  useEffect(() => {
+    if (!session) return
+    void devices().catch(() => {})
+    function visible() {
+      if (!document.hidden) void devices().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => document.removeEventListener('visibilitychange', visible)
+    // API credentials are read from the current token ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session])
+  useEffect(() => {
+    setRemote(null)
+    if (!target || !session) return
+    let alive = true,
+      timer: ReturnType<typeof setTimeout>,
+      seq = 0
+    const update = async () => {
+      clearTimeout(timer)
+      const n = ++seq
+      if (document.hidden) return
+      try {
+        const data = await api('me/player')
+        if (alive && n === seq)
+          setRemote(
+            data?.device?.id === target && data?.item?.artists
+              ? {
+                  paused: !data.is_playing,
+                  track_window: { current_track: data.item },
+                }
+              : null,
+          )
+      } catch {
+        /* Keep the last known state when temporarily offline. */
+      } finally {
+        if (alive && n === seq) timer = setTimeout(update, 12000)
+      }
+    }
+    refresh.current = () => {
+      clearTimeout(timer)
+      timer = setTimeout(update, 600)
+    }
+    void update()
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      alive = false
+      refresh.current = undefined
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, target])
   useEffect(() => {
     if (!session) return
     let alive = true
@@ -185,6 +256,9 @@ export function SpotifyPanel({ storage }: { storage: string }) {
     token.current = undefined
     sessionStorage.removeItem(key)
     link(null)
+    selectOutput('')
+    setOutputs([])
+    setRemote(null)
     ready('')
     setTrack(null)
     setName('')
@@ -196,19 +270,35 @@ export function SpotifyPanel({ storage }: { storage: string }) {
     warn('')
   }
   async function control(action: string, media?: string) {
-    if (!device) throw Error('Wait for the Spotify player to connect.')
-    await player.current?.activateElement()
+    if (!destination)
+      throw Error(
+        'Open Spotify on your phone and refresh devices, or wait for the browser player.',
+      )
+    if (!target) await player.current?.activateElement()
     const data = media
       ? media.startsWith('spotify:track:')
         ? { uris: [media] }
         : { context_uri: media }
       : undefined
     await api(
-      'me/player/' + action + '?device_id=' + encodeURIComponent(device),
+      'me/player/' + action + '?device_id=' + encodeURIComponent(destination),
       ['next', 'previous'].includes(action) ? 'POST' : 'PUT',
       data,
     )
+    refresh.current?.()
     show(true)
+  }
+  async function transfer() {
+    if (!destination) return
+    if (!target) await player.current?.activateElement()
+    await api('me/player', 'PUT', { device_ids: [destination], play: true })
+    refresh.current?.()
+    show(true)
+    hint(
+      'Playback moved to ' +
+        (outputs.find((o) => o.id === target)?.name || 'FuZion') +
+        '.',
+    )
   }
   async function search(value = input) {
     const url = spotifyURL(value.trim())
@@ -234,12 +324,16 @@ export function SpotifyPanel({ storage }: { storage: string }) {
     try {
       localStorage.setItem(storage + 'playlists', JSON.stringify(next))
       saveLists(next)
+      sound('bookmark')
       warn('')
     } catch {
       warn('Playlist storage unavailable.')
     }
   }
-  const current = track?.track_window.current_track
+  const playback = target ? remote : track
+  const current = playback?.track_window.current_track
+  const external = (spotifyURL(input.trim()) || embed).replace('/embed/', '/')
+  const pick = outputs.find((o) => o.id === target)
   return (
     <>
       <div className="spotifyHero">
@@ -248,8 +342,8 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           <h3>{session ? name || 'Connected' : 'Play your music'}</h3>
           <span>
             {session
-              ? device
-                ? 'Player ready'
+              ? destination
+                ? pick?.name || 'Player ready'
                 : 'Connecting…'
               : 'Tracks, albums & playlists'}
           </span>
@@ -263,9 +357,59 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           <strong>Start with a link</strong>
           <p>
             In Spotify, tap <b>⋯ → Share → Copy link</b>. Paste it below, then
-            press play on the mini player. No account link needed.
+            press play on the mini player. Embeds may be previews. For full
+            songs and background listening, open Spotify or link Premium and
+            select your phone.
           </p>
         </div>
+      )}
+      {session && (
+        <section className="playTarget">
+          <strong>
+            <Smartphone /> Play on
+          </strong>
+          <div>
+            <select
+              aria-label="Spotify playback device"
+              value={target}
+              onChange={(e) => {
+                selectOutput(e.target.value)
+                warn('')
+                hint('')
+              }}
+            >
+              <option value="">FuZion browser</option>
+              {target && !pick && (
+                <option value={target}>Device unavailable</option>
+              )}
+              {outputs
+                .filter((o) => o.id !== device)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+            </select>
+            <button
+              aria-label="Refresh Spotify devices"
+              disabled={busy}
+              onClick={() => void run(devices)}
+            >
+              <RefreshCw />
+            </button>
+          </div>
+          <small>
+            Open Spotify on your phone, refresh the list and select it. Start a
+            song or move your current playback to keep listening when FuZion is
+            in the background.
+          </small>
+          <button
+            disabled={busy || !destination}
+            onClick={() => void run(transfer)}
+          >
+            Move playback here
+          </button>
+        </section>
       )}
       <form
         onSubmit={(e) => {
@@ -304,6 +448,17 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           </button>
         </div>
       </form>
+      {external && (
+        <a
+          className="openMusic"
+          href={external}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <ExternalLink />
+          Open in Spotify
+        </a>
+      )}
       {error && <p role="alert">{error}</p>}
       {notice && <small role="status">{notice}</small>}
       {(session || embed) && (
@@ -447,7 +602,7 @@ export function SpotifyPanel({ storage }: { storage: string }) {
       {results.map((t) => (
         <button
           key={t.id}
-          disabled={busy || !device}
+          disabled={busy || !destination}
           onClick={() =>
             void run(() => control('play', 'spotify:track:' + t.id))
           }
@@ -475,18 +630,19 @@ export function SpotifyPanel({ storage }: { storage: string }) {
                     <strong>{current?.name || 'Spotify'}</strong>
                     <small>
                       {current?.artists.map((a) => a.name).join(', ') ||
+                        pick?.name ||
                         (device ? 'Choose a song' : 'Connecting…')}
                     </small>
                   </div>
                   {[
                     'previous',
-                    track && !track.paused ? 'pause' : 'play',
+                    playback && !playback.paused ? 'pause' : 'play',
                     'next',
                   ].map((action) => (
                     <button
                       key={action}
                       aria-label={'Spotify ' + action}
-                      disabled={busy || !device}
+                      disabled={busy || !destination}
                       onClick={() => void run(() => control(action))}
                     >
                       {action === 'play' ? (

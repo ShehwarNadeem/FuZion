@@ -16,6 +16,8 @@ const payload = z.object({
   preferences: z
     .object({
       messages: z.boolean(),
+      previews: z.boolean().default(false),
+      calls: z.boolean().default(true),
       communities: z.boolean(),
       updates: z.boolean(),
     })
@@ -24,9 +26,10 @@ const payload = z.object({
 const error = (status: number) => new NextResponse(null, { status })
 
 export async function GET() {
-  if (!(await currentProfile())) return error(401)
+  const me = await currentProfile()
+  if (!me) return error(401)
   return NextResponse.json(
-    { key: pushKey },
+    { key: pushKey, profileId: me.id },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
@@ -41,8 +44,7 @@ export async function POST(req: Request) {
   if (!me) return error(401)
   const parsed = payload.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return error(400)
-  if (parsed.data.userId && parsed.data.userId !== me.userId)
-    return error(403)
+  if (parsed.data.userId && parsed.data.userId !== me.userId) return error(403)
   const { op, endpoint, keys, preferences } = parsed.data
   const where = { profileId: me.id, endpoint, ...keys }
   if (op === 'remove') {
