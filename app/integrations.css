@@ -1,0 +1,349 @@
+.workspace .dockHead .allApps {
+  margin: 0;
+  padding: 7px;
+}
+.dockBody .kitArt {
+  aspect-ratio: 3;
+  background: #13094d url('/integrations.webp') center/cover;
+  border-radius: 16px;
+}
+.dockBody .kitHome h3 {
+  font-size: 20px;
+  margin: 3px 0 0;
+}
+.workspace .dockBody .kitHome {
+  gap: 11px;
+}
+.workspace .kitHome .kitApp {
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--app) 10%, transparent),
+    var(--soft)
+  );
+  border: var(--rule);
+  text-align: left;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 13px;
+  border-radius: 14px;
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+.workspace .kitHome .kitApp:hover {
+  border-color: var(--app);
+  transform: translateY(-2px);
+}
+.kitApp span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.kitApp strong {
+  font-size: 15px;
+}
+.kitApp small {
+  font-weight: 400;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kitApp > svg {
+  color: var(--sub);
+}
+.kitApp i {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(
+    140deg,
+    var(--app),
+    color-mix(in srgb, var(--app) 60%, #150c48)
+  );
+  height: 44px;
+  width: 44px;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 1px #fff8,
+    0 5px 14px #0002;
+  color: white;
+}
+.fz .kitApp i svg.lucide {
+  width: 24px;
+  height: 24px;
+}
+.kit0 {
+  --app: #e68135;
+}
+.kit1 {
+  --app: #1bb773;
+}
+.kit2 {
+  --app: #1684db;
+}
+.kit3 {
+  --app: #9355ff;
+}
+.kit4 {
+  --app: #f25380;
+}
+.providerTiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.workspace .providerTiles button {
+  justify-content: flex-start;
+  font-size: 12px;
+  background: var(--soft);
+  border: var(--rule);
+  padding: 11px 8px;
+  gap: 7px;
+  border-radius: 11px;
+}
+.providerTiles svg {
+  color: var(--ice);
+}
+.providerTiles button:nth-child(3n + 2) svg {
+  color: #dc854b;
+}
+.providerTiles button:nth-child(3n) svg {
+  color: var(--tint);
+}
+.workspace :is(.providerTiles, .assistantCompose) button[aria-pressed='true'],
+.fz.modelShare button[aria-pressed='true'] {
+  background: var(--shine);
+  border: 1px solid var(--tint);
+  color: var(--tint);
+}
+.providerLinks,
+.providerLinks a,
+.songActions,
+.spotifyHero,
+.liveNotice,
+.modelLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.providerLinks,
+.liveNotice,
+.spotifyHero {
+  justify-content: space-between;
+}
+.providerLinks a {
+  font-size: 12px;
+  color: var(--ice);
+}
+.providerLinks svg,
+.musicLists summary svg {
+  width: 16px;
+  height: 16px;
+  display: inline;
+}
+.dock .spotifyHero {
+  background:
+    radial-gradient(ellipse at 96% 20%, #238d67, transparent 60%),
+    linear-gradient(130deg, #082119, #145441);
+  color: #fff;
+  border-radius: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  position: relative;
+  padding: 22px 16px;
+}
+.spotifyHero > div {
+  max-width: 72%;
+}
+.dock .spotifyHero small {
+  color: #89f9b5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 800;
+  font-size: 11px;
+}
+.dock .spotifyHero h3 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 5px 0;
+}
+.spotifyHero span {
+  font-size: 12px;
+  color: #d1f8ee;
+}
+.spotifyHero i {
+  position: absolute;
+  z-index: -1;
+  right: -30px;
+  top: 7px;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(#4ff398 0 21%, transparent 22%),
+    repeating-radial-gradient(transparent 0 3px, #fff1 4px),
+    conic-gradient(#101e21, #52766e, #10151b, #080d10, #314e48, #0c1814);
+  box-shadow: 0 10px 24px #0007;
+  color: #0a2317;
+  transform: rotate(-16deg);
+}
+.dock .spotifyGuide {
+  display: grid;
+  gap: 4px;
+}
+.workspace .songActions button,
+.workspace .shareLaunch,
+.workspace .toggleMusic,
+.workspace .linkMusic button {
+  background: var(--soft);
+  border: var(--rule);
+  border-radius: 10px;
+}
+.workspace .songActions .loadMusic {
+  flex: 1;
+  color: #052918;
+  background: #53ec98;
+}
+.workspace .songActions .loadMusic:hover {
+  background: #7ef6b4;
+}
+.workspace .dock .setup {
+  border-radius: 12px;
+  padding: 14px;
+}
+.dock details.setup[open] summary {
+  margin-bottom: 12px;
+}
+.spotifySteps,
+.musicLists form,
+.linkMusic[open] {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.spotifySteps h4 {
+  font-weight: 700;
+  margin-top: 8px;
+}
+.spotifySteps code {
+  font-size: 12px;
+}
+.quickTools > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.aiRoute span {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace .aiRoute button {
+  padding: 5px 9px;
+  background: var(--soft);
+  color: var(--tint);
+  gap: 5px;
+  font-size: 12px;
+}
+.aiSources,
+.contextHint {
+  color: var(--sub);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.aiSources a {
+  display: block;
+  padding: 5px;
+  color: var(--ice);
+}
+.aiSources summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.contextHint {
+  text-align: center;
+}
+.fz.modal.modelShare {
+  width: min(94vw, 430px);
+  padding: 24px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.modelShare label,
+.modelShare p,
+.modelShare small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.modelShare select,
+.modelBubble textarea {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  background: var(--panel);
+  border: var(--rule);
+  border-radius: 10px;
+  margin-top: 5px;
+  color: var(--ink);
+}
+.modelShare button[aria-pressed],
+.modelBubble button {
+  background: var(--soft);
+  border: var(--rule);
+}
+.modelBubble,
+.modelBubble form {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.modelBubble {
+  padding: 15px;
+  max-width: 310px;
+  background: var(--panel);
+  border-radius: 13px;
+  border: var(--rule);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.modelLabel {
+  color: var(--tint);
+  font-size: 13px;
+}
+.fz article .modelLabel svg.lucide {
+  width: 18px;
+  height: 18px;
+}
+.modelBubble button,
+.liveNotice button {
+  color: var(--ice);
+  font-size: 13px;
+}
+.liveNotice {
+  background: var(--shine);
+  font-size: 13px;
+  padding: 3px 14px;
+}
+.liveNotice span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.liveNotice button {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .modelShare select,
+  .modelBubble textarea {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace .kitHome .kitApp {
+    transition: none;
+  }
+}

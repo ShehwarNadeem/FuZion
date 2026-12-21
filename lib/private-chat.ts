@@ -37,6 +37,26 @@ function identity(id: string) {
   identities.set(id, task)
   return task
 }
+// Keep AI secrets bound to this account, device and connection revision.
+export async function assistantVault(
+  me: string,
+  version: string,
+  value?: unknown,
+) {
+  const pair = await identity(me)
+  const key = 'fuzion-assistant:' + me
+  if (value !== undefined) {
+    localStorage.setItem(
+      key,
+      seal(pair, [encode(pair.publicKey)], { me, version, value }),
+    )
+    return
+  }
+  const stored = localStorage.getItem(key)
+  if (!stored) return null
+  const data = unseal(pair, stored)
+  return data.me === me && data.version === version ? data.value : null
+}
 // Diary entries stay on this browser and are sealed to this profile's local key.
 export async function diaryEntry(
   me: string,
@@ -195,6 +215,7 @@ export async function readable(
     return {
       ...m,
       text: body.text,
+      modelCard: body.modelCard,
       sticker: !!body.sticker,
       file: body.file,
       secure: true,

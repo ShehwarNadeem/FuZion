@@ -1,7 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
+  ArrowLeft,
+  ArrowUpRight,
+  Share2,
+  Cpu,
+  Cloud,
+  Copy,
   Blocks,
   Folder,
   CalendarClock,
@@ -13,7 +19,12 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AIEntry, type Assistant } from './ai-chat'
-import { localAdapter } from '@/lib/assistant'
+import {
+  localAdapter,
+  providers,
+  providerURL,
+  safeModel,
+} from '@/lib/assistant'
 import { Projects } from './projects'
 import { Planner } from './planner'
 import { SpotifyPanel } from './spotify'
@@ -31,6 +42,7 @@ export function Integrations({
   open,
   ai,
   openChat,
+  share,
   tab,
   select,
   id,
@@ -38,6 +50,7 @@ export function Integrations({
   dev,
 }: {
   ai: Assistant
+  share: () => void
   openChat: () => void
   tab: number
   select: (n: number) => void
@@ -52,6 +65,17 @@ export function Integrations({
       history.replaceState(null, '', '/')
     }
   }, [select])
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    body.current?.scrollTo(0, 0)
+  }, [tab])
+  const details = [
+    'Launch folders in your editor',
+    'Play a song or playlist',
+    'Format JSON, encode text and pin links',
+    ai.connection ? ai.connection.model : 'Local models and cloud providers',
+    'Timers, reminders and diary',
+  ]
   const key = 'fuzion-' + id + '-'
   return (
     <section
@@ -60,7 +84,17 @@ export function Integrations({
       aria-label={dev ? 'Developer integrations' : 'Gaming planner'}
     >
       <div className="dockHead">
-        <Blocks />
+        {dev && tab !== -1 ? (
+          <button
+            className="allApps"
+            onClick={() => select(-1)}
+            aria-label="All integrations"
+          >
+            <ArrowLeft />
+          </button>
+        ) : (
+          <Blocks />
+        )}
         <h2>{dev ? 'Integrations' : 'Gaming planner'}</h2>
         <button
           aria-label={dev ? 'Minimize integrations' : 'Close planner'}
@@ -69,7 +103,7 @@ export function Integrations({
           <X />
         </button>
       </div>
-      {dev && (
+      {dev && tab !== -1 && (
         <div className="dockTabs">
           {tabs.map(([label, Icon], i) => (
             <button
@@ -90,7 +124,39 @@ export function Integrations({
           ))}
         </div>
       )}
-      <div className="dockBody">
+      <div className="dockBody" ref={body}>
+        {dev && tab === -1 && (
+          <div className="kitHome">
+            <div
+              className="kitArt"
+              role="img"
+              aria-label="FuZion robot playing a synthesizer among floating app icons"
+            />
+            <h3>Your workspace</h3>
+            {[3, 1, 0, 2, 4].map((i) => {
+              const [name, Icon] = tabs[i]
+              return (
+                <button
+                  key={name}
+                  className={'kitApp kit' + i}
+                  onClick={() => {
+                    select(i)
+                    sound('switch')
+                  }}
+                >
+                  <i>
+                    <Icon />
+                  </i>
+                  <span>
+                    <strong>{name}</strong>
+                    <small>{details[i]}</small>
+                  </span>
+                  <ArrowUpRight />
+                </button>
+              )
+            })}
+          </div>
+        )}
         <div hidden={!dev || tab !== 0}>
           <Projects storage={key} />
         </div>
@@ -98,6 +164,7 @@ export function Integrations({
           <SpotifyPanel storage={key} />
         </div>
         <div hidden={!dev || tab !== 2}>
+          <QuickTools />
           <JsonTools />
           <ToolLinks storage={key + 'shortcuts'} />
         </div>
@@ -110,14 +177,17 @@ export function Integrations({
                 <button className="primary" onClick={openChat}>
                   Open AI chat
                 </button>
+                <button className="shareLaunch" onClick={share}>
+                  <Share2 />
+                  Share model
+                </button>
                 <small>
-                  Use the pencil in chat to change the name, personality or
-                  picture.
+                  Linked to your account. Keys and chat history stay on this
+                  device.
                 </small>
                 <button
                   onClick={() => {
                     if (
-                      !ai.history.length ||
                       window.confirm(
                         'Disconnect and clear the AI conversation and key?',
                       )
@@ -129,7 +199,11 @@ export function Integrations({
                 </button>
               </>
             ) : (
-              <AISetup ai={ai} openChat={openChat} />
+              <AISetup
+                key={JSON.stringify(ai.preset || ai.link)}
+                ai={ai}
+                openChat={openChat}
+              />
             ))}
         </div>
         <Planner
@@ -143,44 +217,6 @@ export function Integrations({
   )
 }
 
-const providers = [
-  [
-    'ChatGPT',
-    'https://chatgpt.com',
-    'https://platform.openai.com/api-keys',
-    'https://api.openai.com/v1/chat/completions',
-  ],
-  [
-    'Claude',
-    'https://claude.ai',
-    'https://console.anthropic.com/settings/keys',
-    'https://api.anthropic.com/v1/chat/completions',
-  ],
-  [
-    'Perplexity',
-    'https://www.perplexity.ai',
-    'https://www.perplexity.ai/account/api/keys',
-    'https://api.perplexity.ai/chat/completions',
-  ],
-  [
-    'Gemini',
-    'https://gemini.google.com',
-    'https://aistudio.google.com/apikey',
-    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-  ],
-  [
-    'Ollama',
-    'https://ollama.com',
-    'https://ollama.com/download',
-    'http://localhost:11434/v1/chat/completions',
-  ],
-  [
-    'LM Studio',
-    'https://lmstudio.ai',
-    'https://lmstudio.ai/docs',
-    'http://localhost:1234/v1/chat/completions',
-  ],
-]
 function ToolLinks({ storage }: { storage: string }) {
   const [links, update] = useState<string[]>([])
   const [value, input] = useState('')
@@ -305,38 +341,74 @@ function JsonTools() {
 }
 
 function AISetup({ ai, openChat }: { ai: Assistant; openChat: () => void }) {
-  const [endpoint, setEndpoint] = useState('')
-  const [model, setModel] = useState('')
+  const source = ai.preset || ai.link
+  const [endpoint, setEndpoint] = useState(providerURL(source?.provider || ''))
+  const [model, setModel] = useState(source?.model || '')
+  const selected = providers.find((p) => p[3] === endpoint)
   const [token, setToken] = useState('')
   const [error, warn] = useState('')
   return (
     <>
-      <h3>Connect your AI</h3>
-      <div className="providers">
-        {providers.map(([name, link, keys, base]) => (
-          <div key={name}>
-            <button
-              aria-pressed={endpoint === base}
-              onClick={() => {
-                setEndpoint(base)
-                setToken('')
-                setModel('')
-                warn('')
-                sound('switch')
-              }}
-            >
-              {name}
-            </button>
-            <a href={link} target="_blank" rel="noreferrer">
-              Open
-            </a>
-            <a href={keys} target="_blank" rel="noreferrer">
-              {base.startsWith('http:') ? 'Setup' : 'API keys'}
-              <ExternalLink />
-            </a>
-          </div>
+      <div className="kitArt" aria-hidden />
+      <h3>
+        {ai.preset
+          ? 'Review AI setup'
+          : ai.link
+            ? 'Connect this device'
+            : 'Connect your AI'}
+      </h3>
+      {source && (
+        <p className="aiHint">
+          {source.provider} · {source.model}.{' '}
+          {ai.preset
+            ? 'Check the provider and use your own key or local installation.'
+            : 'Your AI is linked. Enter the credentials for this device.'}
+        </p>
+      )}
+      {ai.link && (
+        <button
+          disabled={ai.saving}
+          onClick={() => {
+            if (
+              window.confirm(
+                'Disconnect this AI from your FuZion account and clear saved credentials and history on this device?',
+              )
+            )
+              void ai.disconnect()
+          }}
+        >
+          Unlink from account
+        </button>
+      )}
+      <div className="providerTiles">
+        {providers.map(([name, , , base], i) => (
+          <button
+            key={name}
+            aria-pressed={endpoint === base}
+            onClick={() => {
+              setEndpoint(base)
+              setToken('')
+              setModel('')
+              warn('')
+              sound('switch')
+            }}
+          >
+            {i < 4 ? <Cloud /> : <Cpu />}
+            {name}
+          </button>
         ))}
       </div>
+      {selected && (
+        <div className="providerLinks">
+          <a href={selected[1]} target="_blank" rel="noreferrer">
+            Open {selected[0]} <ExternalLink />
+          </a>
+          <a href={selected[2]} target="_blank" rel="noreferrer">
+            {endpoint.startsWith('https') ? 'Get API key' : 'Setup'}{' '}
+            <ExternalLink />
+          </a>
+        </div>
+      )}
       <button
         className="adapterChoice"
         aria-pressed={endpoint === localAdapter}
@@ -363,21 +435,28 @@ function AISetup({ ai, openChat }: { ai: Assistant; openChat: () => void }) {
         </small>
       )}
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
           const target = aiURL(endpoint)
           if (target === localAdapter && !token.trim()) {
             warn('Enter your FuZion adapter key.')
             return
           }
-          if (!target || !model.trim()) {
+          if (!target || !safeModel(model.trim())) {
             warn(
               'Enter a full HTTPS or localhost URL ending in /chat/completions and a model name.',
             )
             return
           }
           warn('')
-          ai.connect({ url: target, model: model.trim(), token: token.trim() })
+          if (
+            !(await ai.connect({
+              url: target,
+              model: model.trim(),
+              token: token.trim(),
+            }))
+          )
+            return
           setToken('')
           openChat()
         }}
@@ -417,14 +496,85 @@ function AISetup({ ai, openChat }: { ai: Assistant; openChat: () => void }) {
           />
         </label>
         <small>
-          Use a restricted or temporary key. Your API key stays in memory. Your
-          messages and AI profile go directly to this provider when you send.
-          Provider fees may apply.
+          Use a restricted key on a trusted device. The provider receives your
+          AI messages, name and personality. Keys and history are encrypted in
+          this browser. The model, provider, name and picture are linked to your
+          account.
         </small>
         {error && <p role="alert">{error}</p>}
 
-        <button className="primary">Open AI chat</button>
+        <button disabled={!ai.ready || ai.saving} className="primary">
+          {ai.saving ? 'Linking…' : 'Open AI chat'}
+        </button>
       </form>
     </>
+  )
+}
+function QuickTools() {
+  const [value, set] = useState(''),
+    [status, say] = useState('')
+  function convert(fn: () => string) {
+    try {
+      set(fn())
+      say('')
+    } catch {
+      say('Invalid input. Check the text and try again.')
+    }
+  }
+  return (
+    <details className="setup quickTools">
+      <summary>Text tools & UUIDs</summary>
+      <textarea
+        rows={3}
+        aria-label="Text to convert"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder="Paste text here"
+      />
+      <div>
+        {[
+          ['URL encode', () => encodeURIComponent(value)],
+          ['URL decode', () => decodeURIComponent(value)],
+          [
+            'Base64',
+            () =>
+              btoa(
+                Array.from(new TextEncoder().encode(value), (n) =>
+                  String.fromCharCode(n),
+                ).join(''),
+              ),
+          ],
+          [
+            'Decode',
+            () =>
+              new TextDecoder('utf-8', { fatal: true }).decode(
+                Uint8Array.from(atob(value), (c) => c.charCodeAt(0)),
+              ),
+          ],
+          ['New UUID', () => crypto.randomUUID()],
+        ].map(([label, fn]) => (
+          <button
+            key={String(label)}
+            onClick={() => convert(fn as () => string)}
+          >
+            {String(label)}
+          </button>
+        ))}
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value)
+              say('Copied')
+            } catch {
+              say('Select the text and copy manually.')
+            }
+          }}
+        >
+          <Copy />
+          Copy
+        </button>
+      </div>
+      <small role="status">{status}</small>
+    </details>
   )
 }

@@ -36,6 +36,7 @@ export type Thread = Person &
     latestMine?: boolean
   }
 export type ChatMessage = {
+  modelCard?: unknown
   secure?: boolean
   locked?: boolean
   file?: { name: string; size: number; secret: string; nonce: string }

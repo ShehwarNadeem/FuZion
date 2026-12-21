@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState, useEffect, useMemo } from 'react'
 import {
   ArrowLeft,
   Bot,
@@ -12,9 +12,15 @@ import {
   Square,
   Trash2,
   Unplug,
+  Share2,
+  TrendingUp,
 } from 'lucide-react'
 import {
-  buildTurns,
+  compact,
+  providerFor,
+  type Link,
+  type Connection,
+  type Preset,
   localAdapter,
   newProfile,
   portraits,
@@ -22,6 +28,8 @@ import {
   type Profile,
   type Turn,
 } from '@/lib/assistant'
+import { assistantVault } from '@/lib/private-chat'
+import { askModel } from '@/lib/ai-request'
 import { AIPortrait } from './ai-portrait'
 import { useChatKeyboard } from './use-chat-keyboard'
 import {
@@ -32,37 +40,23 @@ import {
 } from './ui/dialog'
 import { sound } from '@/lib/sound'
 
-type Connection = { url: string; model: string; token: string }
 export function useAssistant(id: string, notify: (message: string) => void) {
-  const storage = 'fuzion-ai-profile-' + id
+  const [link, setLink] = useState<Link | null>(null)
+  const [ready, setReady] = useState(false)
+  const [trends, setTrends] = useState(false)
+  const [preset, setPreset] = useState<Preset | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const active = useRef<string>()
+  const request = useRef<AbortController>()
+  const storage = 'fuzion-link-' + id
+  const cache = 'fuzion-assistant:' + id
   const [profile, setProfile] = useState<Profile | null>(null)
   const [connection, setConnection] = useState<Connection | null>(null)
   const [history, setHistory] = useState<Turn[]>([])
   const [draft, type] = useState('')
   const [error, warn] = useState('')
   const [busy, wait] = useState(false)
-  const request = useRef<AbortController>()
-  useEffect(() => {
-    try {
-      setProfile(
-        readProfile(JSON.parse(localStorage.getItem(storage) || 'null')),
-      )
-    } catch {
-      setProfile(null)
-    }
-    return () => {
-      request.current?.abort()
-      request.current = undefined
-    }
-  }, [storage])
-  function save(value: Profile) {
-    setProfile(value)
-    try {
-      localStorage.setItem(storage, JSON.stringify(value))
-    } catch {
-      notify('AI profile changes will last for this session only.')
-    }
-  }
   function clear() {
     request.current?.abort()
     request.current = undefined
@@ -71,18 +65,207 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     type('')
     warn('')
   }
-  function disconnect() {
-    clear()
-    setConnection(null)
+  useEffect(() => {
+    let alive = true
+    let epoch = 0
+    async function restore() {
+      const seq = ++epoch
+      const prior = active.current
+      let row: Link | null = null
+      try {
+        const response = await fetch('/api/assistant', { cache: 'no-store' })
+        if (!response.ok && ![401, 403].includes(response.status)) throw Error()
+        const remote = response.ok ? await response.json() : null
+        if (!response.ok || (remote && remote.profileId !== id)) {
+          if (!alive || seq !== epoch || prior !== active.current) return
+          active.current = undefined
+          clear()
+          setLink(null)
+          setProfile(null)
+          setConnection(null)
+          setReady(false)
+          notify('Sign in again to restore your AI chat.')
+          return
+        }
+        if (remote)
+          row = {
+            version: remote.version,
+            provider: remote.provider,
+            model: remote.model,
+            name: remote.name,
+            picture: remote.picture,
+          }
+      } catch {
+        if (prior) return
+        try {
+          row = JSON.parse(localStorage.getItem(storage) || 'null')
+        } catch {}
+      }
+      if (!alive || seq !== epoch || prior !== active.current) return
+      if (row && row.version === prior) {
+        const { name, picture } = row
+        setProfile((old) =>
+          old && (old.name !== name || old.picture !== picture)
+            ? { ...old, name, picture }
+            : old,
+        )
+        setLink((old) =>
+          old && old.name === name && old.picture === picture ? old : row,
+        )
+        setReady(true)
+        return
+      }
+      let saved
+      try {
+        if (row) saved = await assistantVault(id, row.version)
+        if (!alive || seq !== epoch || prior !== active.current) return
+        if (row) localStorage.setItem(storage, JSON.stringify(row))
+        else {
+          localStorage.removeItem(storage)
+          localStorage.removeItem(cache)
+        }
+      } catch {
+        notify('Device storage unavailable. Reconnect this device to use AI.')
+      }
+      if (!alive || seq !== epoch || prior !== active.current) return
+      active.current = row?.version
+      setLink(row)
+      if (prior) clear()
+      setConnection(saved?.connection || null)
+      setHistory(saved?.history || [])
+      const profile = readProfile(saved?.profile)
+      setProfile(
+        row
+          ? {
+              ...(profile || newProfile()),
+              name: row.name,
+              picture: row.picture,
+            }
+          : null,
+      )
+      setReady(true)
+    }
+    void restore()
+    const refresh = () => {
+      void restore()
+    }
+    const update = (e: StorageEvent) => {
+      if (e.key === storage) refresh()
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('storage', update)
+    return () => {
+      alive = false
+      request.current?.abort()
+      request.current = undefined
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('storage', update)
+    }
+  }, [id, storage, cache, notify])
+  useEffect(() => {
+    if (!link || !connection || !profile || active.current !== link.version)
+      return
+    let alive = true
+    void assistantVault(id, link.version, { connection, profile, history })
+      .then(() => {
+        if (alive) setOffline(false)
+      })
+      .catch(() => {
+        if (alive) setOffline(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [id, link, connection, profile, history])
+  async function change(
+    op: 'link' | 'reconnect' | 'profile' | 'disconnect',
+    data: Link,
+  ) {
+    const response = await fetch('/api/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op, data, profileId: id }),
+      keepalive: true,
+    })
+    if (!response.ok) throw Error('Account sync failed')
   }
-  function connect(value: Connection) {
-    clear()
-    if (!profile) save(newProfile())
-    setConnection(value)
+  function save(value: Profile) {
+    setProfile(value)
+    if (!link) return
+    const next = { ...link, name: value.name, picture: value.picture }
+    setLink(next)
+    void change('profile', next).catch(() =>
+      notify('AI profile saved on this device only.'),
+    )
+  }
+  async function disconnect() {
+    if (!link || saving) return
+    setSaving(true)
+    try {
+      await change('disconnect', link)
+      active.current = undefined
+      clear()
+      setConnection(null)
+      setProfile(null)
+      setLink(null)
+      setPreset(null)
+      setOffline(false)
+      localStorage.removeItem(storage)
+      localStorage.removeItem(cache)
+      localStorage.removeItem('fuzion-ai-profile-' + id)
+    } catch {
+      notify('Could not unlink your AI. Check your connection and retry.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function connect(value: Connection) {
+    if (!ready || saving) return false
+    let previous = profile
+    try {
+      previous ??= readProfile(
+        JSON.parse(localStorage.getItem('fuzion-ai-profile-' + id) || 'null'),
+      )
+    } catch {}
+    const person = previous || newProfile()
+    const provider = providerFor(value.url)
+    if (link && (link.model !== value.model || link.provider !== provider)) {
+      notify('Unlink your current AI before choosing a different model.')
+      return false
+    }
+    const version = link?.version ?? crypto.randomUUID()
+    const data = {
+      version,
+      provider,
+      model: value.model,
+      name: person.name,
+      picture: person.picture,
+    }
+    setSaving(true)
+    try {
+      await change(link ? 'reconnect' : 'link', data)
+      active.current = version
+      clear()
+      setPreset(null)
+      setProfile(person)
+      setLink(data)
+      setConnection(value)
+      try {
+        localStorage.setItem(storage, JSON.stringify(data))
+      } catch {
+        setOffline(true)
+      }
+      return true
+    } catch {
+      notify('Could not link your AI to this account. Please retry.')
+      return false
+    } finally {
+      setSaving(false)
+    }
   }
   async function send() {
     if (!draft.trim() || request.current || !profile || !connection) return
-    const { url, model, token } = connection
+    const { url } = connection
     const messages: Turn[] = [
       ...history,
       { role: 'user', content: draft.trim() },
@@ -93,30 +276,15 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     wait(true)
     warn('')
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        signal: controller.signal,
-        redirect: 'error',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}),
-        },
-        body: JSON.stringify({
-          model,
-          messages: buildTurns(profile, messages, url),
-          stream: false,
-        }),
-      })
-      if (!response.ok) throw new Error(String(response.status))
-      const content = (await response.json())?.choices?.[0]?.message?.content
+      const reply = await askModel(
+        connection,
+        profile,
+        messages,
+        controller.signal,
+        trends,
+      )
       if (request.current !== controller) return
-      if (typeof content !== 'string' || !content.trim()) {
-        warn('No reply text. Check your model settings and retry.')
-        return
-      }
-      setHistory([...messages, { role: 'assistant', content }])
+      setHistory([...messages, reply])
       type('')
     } catch (e) {
       if (request.current !== controller) return
@@ -142,6 +310,14 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     }
   }
   return {
+    link,
+    ready,
+    saving,
+    preset,
+    setPreset,
+    offline,
+    trends,
+    setTrends,
     profile,
     connection,
     save,
@@ -311,7 +487,9 @@ function ProfileEditor({
 export function AIConversation({
   ai,
   back,
+  share,
 }: {
+  share: () => void
   ai: Assistant
   back: () => void
 }) {
@@ -320,6 +498,10 @@ export function AIConversation({
   const feed = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   useChatKeyboard(feed, pinned)
+  const compacted = useMemo(
+    () => compact([...history, { role: 'user', content: '' }]).omitted > 0,
+    [history],
+  )
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
   }, [history, busy])
@@ -361,7 +543,6 @@ export function AIConversation({
           title="Disconnect and clear AI chat"
           onClick={() => {
             if (
-              history.length &&
               !window.confirm(
                 'Disconnect and clear the AI conversation and API key?',
               )
@@ -376,8 +557,19 @@ export function AIConversation({
       </div>
       <div className="aiRoute">
         <Bot />
-        {connection.model} · {new URL(connection.url).origin}
+        <span>
+          {connection.model} · {new URL(connection.url).origin}
+        </span>
+        <button onClick={share}>
+          <Share2 />
+          Share AI
+        </button>
       </div>
+      {ai.offline && (
+        <small role="alert">
+          Storage full or unavailable. Changes may not survive a reload.
+        </small>
+      )}
       <div
         className="feed assistantFeed"
         ref={feed}
@@ -393,9 +585,9 @@ export function AIConversation({
             <AIPortrait picture={profile.picture} />
             <h2>Chat with {profile.name}</h2>
             <p>
-              Only this conversation, your AI’s name and personality are sent to
-              the provider. Chat history clears when you reload, disconnect or
-              leave Developer mode.
+              Ask about FuZion, code or current trends. Your profile and
+              messages go to this provider. Your key and AI history are saved on
+              this device.
             </p>
             <button onClick={() => setEdit(true)}>
               <Pencil />
@@ -408,6 +600,20 @@ export function AIConversation({
           <article className={turn.role === 'user' ? 'mine' : ''} key={i}>
             <strong>{turn.role === 'user' ? 'You' : profile.name}</strong>
             <p>{turn.content}</p>
+            {turn.sources && (
+              <details className="aiSources">
+                <summary>
+                  {turn.sources.length
+                    ? turn.sources.length + ' trend sources'
+                    : 'Live trends unavailable'}
+                </summary>
+                {turn.sources.map((s, i) => (
+                  <a key={i} href={s.url} target="_blank" rel="noreferrer">
+                    [{i + 1}] {s.source} · {s.title}
+                  </a>
+                ))}
+              </details>
+            )}
           </article>
         ))}
         {busy && (
@@ -432,6 +638,11 @@ export function AIConversation({
           {ai.error}
         </div>
       )}
+      {compacted && (
+        <small className="contextHint">
+          Older turns compacted for the model · Full history on this device
+        </small>
+      )}
       <form
         className="compose assistantCompose"
         onSubmit={(e) => {
@@ -439,7 +650,18 @@ export function AIConversation({
           void ai.send()
         }}
       >
+        <button
+          type="button"
+          aria-label="Include trends"
+          title="Include trends from Hacker News, Steam and Wikipedia"
+          aria-pressed={ai.trends}
+          onClick={() => ai.setTrends(!ai.trends)}
+        >
+          <TrendingUp />
+          {ai.trends ? 'On' : ''}
+        </button>
         <textarea
+          maxLength={8000}
           aria-label="AI message"
           rows={2}
           placeholder={'Message ' + profile.name}

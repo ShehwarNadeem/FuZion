@@ -59,6 +59,8 @@ import { Spark, StickerTray } from './spark'
 import { ProfileMenu, SessionTimer } from './workspace'
 import { Discovery } from './discovery'
 import { useChatKeyboard } from './use-chat-keyboard'
+import { ModelBubble, readCard, ShareModel, useModelShare } from './model-share'
+import type { Preset } from '@/lib/assistant'
 import { AIConversation, AIEntry, useAssistant } from './ai-chat'
 import { Integrations } from './integrations'
 import { sound } from '@/lib/sound'
@@ -127,7 +129,8 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
   const [drawer, setDrawer] = useState(false)
   const ai = useAssistant(me.id, notify)
   const [aiOpen, setAiOpen] = useState(false)
-  const [toolTab, setToolTab] = useState(0)
+  const sharing = useModelShare(me.id, ai.connection, data.friends, notify)
+  const [toolTab, setToolTab] = useState(-1)
   const [tools, setTools] = useState(false)
   const prefKey = 'fuzion-space-' + me.id
   useEffect(() => {
@@ -153,9 +156,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     if (dev === value) return
     sound('switch')
     if (!value) {
-      ai.disconnect()
-      setAiOpen(false)
-      setToolTab(0)
+      setToolTab(-1)
     }
     setDev(value)
     setTools(false)
@@ -352,9 +353,21 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     if (ai.connection) {
       setAiOpen(true)
     } else {
+      setDev(true)
       setToolTab(3)
       setTools(true)
     }
+  }
+  function reviewPreset(preset: Preset) {
+    if (ai.link) {
+      notify('Disconnect your current AI before importing a different setup.')
+      return
+    }
+    ai.setPreset(preset)
+    setDev(true)
+    setToolTab(3)
+    setDrawer(false)
+    setTools(true)
   }
   function pick(t: Thread | null) {
     setAiOpen(false)
@@ -524,17 +537,16 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
     .filter((p) => !!p.community === groups)
     .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
 
-  const showAI = dev && aiOpen && !!ai.connection
+  const showAI = aiOpen && !!ai.connection
   const sidebarOpen = mobile ? drawer : sidebar !== 'hiddenRail'
-  const aiThread: Thread | null =
-    dev && ai.profile
-      ? {
-          id: 'ai-chat',
-          name: ai.profile.name,
-          imageUrl: '',
-          preview: 'AI Chat',
-        }
-      : null
+  const aiThread: Thread | null = ai.profile
+    ? {
+        id: 'ai-chat',
+        name: ai.profile.name,
+        imageUrl: '',
+        preview: 'AI Chat',
+      }
+    : null
   const showAIEntry =
     aiThread &&
     !groups &&
@@ -641,8 +653,24 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
           />
         </div>
       </header>
+      {sharing.grant && (
+        <div className="liveNotice">
+          <span>
+            Live AI · {sharing.grant.peer.name} · {sharing.remaining} prompts
+            left
+          </span>
+          <button onClick={sharing.stop}>Stop sharing</button>
+        </div>
+      )}
+      {sharing.sharing && ai.connection && (
+        <ShareModel
+          sharing={sharing}
+          connection={ai.connection}
+          friends={data.friends}
+        />
+      )}
       <div className="work">
-        {!sidebarOpen && (
+        {!sidebarOpen && !(mobile && tools) && (
           <button
             className="railReveal"
             aria-label="Show sidebar"
@@ -774,9 +802,14 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
         </aside>
         <section className="glass stage">
           {showAI ? (
-            <AIConversation ai={ai} back={() => pick(null)} />
+            <AIConversation
+              share={() => sharing.show(true)}
+              ai={ai}
+              back={() => pick(null)}
+            />
           ) : current ? (
             <Chat
+              install={reviewPreset}
               key={current.id}
               thread={current}
               organization={organization}
@@ -819,6 +852,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
         </section>
         <Integrations
           ai={ai}
+          share={() => sharing.show(true)}
           openChat={() => {
             switchTab(false)
             setAiOpen(true)
@@ -1023,6 +1057,7 @@ export function Hub({ me, initial }: { me: Person; initial?: Snapshot }) {
 }
 
 function Chat({
+  install,
   organization,
   reactions,
   onOlder,
@@ -1036,6 +1071,7 @@ function Chat({
   call,
   notify,
 }: {
+  install: (preset: Preset) => void
   organization: Organization
   reactions: Reaction[]
   onOlder: (id: number) => void
@@ -1092,6 +1128,12 @@ function Chat({
   const [safety, verify] = useState('')
   const [confirm, ask] = useState<number>()
   const file = useRef<HTMLInputElement>(null)
+  const ended = new Set(
+    log.flatMap((m) => {
+      const tag = readCard(m)
+      return tag?.kind === 'end' ? [m.author.id + ':' + tag.grant] : []
+    }),
+  )
   const tombstones = new Set([...(deleted || []), ...removed])
   async function remove(id: number) {
     try {
@@ -1300,7 +1342,15 @@ function Chat({
                   minute: '2-digit',
                 })}
               </small>
-              {m.file ? (
+              {!thread.community && readCard(m) ? (
+                <ModelBubble
+                  row={m}
+                  me={me.id}
+                  peer={thread}
+                  ended={ended.has(m.author.id + ':' + m.clientId)}
+                  install={install}
+                />
+              ) : m.file ? (
                 <button
                   className="downloadFile"
                   onClick={() =>

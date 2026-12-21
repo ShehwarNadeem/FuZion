@@ -2,7 +2,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  Music2,
+  Clipboard,
+  Copy,
   Headphones,
+  ListMusic,
   Minus,
   Play,
   Pause,
@@ -39,6 +43,8 @@ export function SpotifyPanel({ storage }: { storage: string }) {
     [mini, show] = useState(false)
   const [playlists, saveLists] = useState<{ name: string; link: string }[]>([])
   const [title, label] = useState('')
+  const [notice, hint] = useState('')
+  const [playlistLink, setPlaylistLink] = useState('')
   const player = useRef<Player>(),
     token = useRef<Session>(),
     renew = useRef<Promise<Session>>()
@@ -236,60 +242,30 @@ export function SpotifyPanel({ storage }: { storage: string }) {
   const current = track?.track_window.current_track
   return (
     <>
-      <h3>Spotify</h3>
-      {session ? (
-        <>
+      <div className="spotifyHero">
+        <div>
+          <small>Spotify</small>
+          <h3>{session ? name || 'Connected' : 'Play your music'}</h3>
+          <span>
+            {session
+              ? device
+                ? 'Player ready'
+                : 'Connecting…'
+              : 'Tracks, albums & playlists'}
+          </span>
+        </div>
+        <i>
+          <Music2 />
+        </i>
+      </div>
+      {!session && (
+        <div className="spotifyGuide">
+          <strong>Start with a link</strong>
           <p>
-            Linked in this tab · {name || 'Spotify'}
-            <br />
-            {device ? 'Player ready' : 'Connecting player…'}
+            In Spotify, tap <b>⋯ → Share → Copy link</b>. Paste it below, then
+            press play on the mini player. No account link needed.
           </p>
-          <button disabled={busy} onClick={disconnect}>
-            Disconnect Spotify
-          </button>
-        </>
-      ) : (
-        <>
-          <p>
-            Link your Spotify profile to play and control tracks here. In-app
-            streaming requires Premium.
-          </p>
-          {!configured && (
-            <details className="setup" open>
-              <summary>Set up Spotify</summary>
-              <p>
-                Register a Web API and Web Playback SDK app in the{' '}
-                <a
-                  href="https://developer.spotify.com/dashboard"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Spotify dashboard
-                </a>
-                . Add this exact redirect URI.
-              </p>
-              <code>{uri}</code>
-              <label>
-                Public Client ID
-                <input
-                  autoComplete="off"
-                  value={client}
-                  onChange={(e) => setClient(e.target.value.trim())}
-                  placeholder="32 characters · never a secret"
-                />
-              </label>
-            </details>
-          )}
-          <button
-            className="primary"
-            disabled={busy || !/^[a-z0-9]{32}$/i.test(client)}
-            onClick={() => void run(() => authorize(client, storage))}
-          >
-            Link Spotify profile
-          </button>
-          <h3>Play a link</h3>
-          <small>Without linking, use Spotify’s embedded player.</small>
-        </>
+        </div>
       )}
       <form
         onSubmit={(e) => {
@@ -307,12 +283,47 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           value={input}
           onChange={(e) => type(e.target.value)}
         />
-        <button className="primary" disabled={busy || !input.trim()}>
-          {session ? 'Search or play' : 'Load player'}
-        </button>
+        <div className="songActions">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                type((await navigator.clipboard.readText()).trim())
+                warn('')
+              } catch {
+                warn('Paste the Spotify link into the field above.')
+              }
+            }}
+          >
+            <Clipboard />
+            Paste
+          </button>
+          <button className="loadMusic" disabled={busy || !input.trim()}>
+            <Play />
+            {session ? 'Search or play' : 'Open player'}
+          </button>
+        </div>
       </form>
-      <details className="setup" open>
-        <summary>My playlists · {playlists.length}</summary>
+      {error && <p role="alert">{error}</p>}
+      {notice && <small role="status">{notice}</small>}
+      {(session || embed) && (
+        <button className="toggleMusic" onClick={() => show(!mini)}>
+          <Headphones />
+          {mini ? 'Hide' : 'Show'} mini player
+        </button>
+      )}
+      <details className="setup musicLists">
+        <summary>
+          <ListMusic /> My playlists · {playlists.length}
+        </summary>
+        {!playlists.length && (
+          <p>Save a playlist here to open it again in one tap.</p>
+        )}
+        {spotifyURL(input.trim())?.includes('/playlist/') && (
+          <button onClick={() => setPlaylistLink(input.trim())}>
+            Use the link above
+          </button>
+        )}
         {playlists.map((p) => (
           <div className="playlistRow" key={p.link}>
             <button
@@ -349,6 +360,7 @@ export function SpotifyPanel({ storage }: { storage: string }) {
             ])
             e.currentTarget.reset()
             label('')
+            setPlaylistLink('')
           }}
         >
           <input
@@ -362,6 +374,8 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           <input
             aria-label="Playlist URL"
             name="playlist"
+            value={playlistLink}
+            onChange={(e) => setPlaylistLink(e.target.value)}
             type="url"
             placeholder="https://open.spotify.com/playlist/…"
             required
@@ -369,11 +383,66 @@ export function SpotifyPanel({ storage }: { storage: string }) {
           <button>Add playlist</button>
         </form>
       </details>
-      {error && <p role="alert">{error}</p>}
-      {(session || embed) && (
-        <button onClick={() => show(!mini)}>
-          {mini ? 'Hide' : 'Show'} mini player
+      {session ? (
+        <button disabled={busy} onClick={disconnect}>
+          Disconnect Spotify
         </button>
+      ) : (
+        <details className="setup linkMusic">
+          <summary>Link Spotify Premium</summary>
+          <p>
+            Optional. Link your profile for search and playback controls. This
+            needs Spotify Premium and a registered Spotify app.
+          </p>
+          {!configured && (
+            <div className="spotifySteps">
+              <h4>1. Register your app</h4>
+              <p>
+                Register a Web API and Web Playback SDK app in the{' '}
+                <a
+                  href="https://developer.spotify.com/dashboard"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Spotify dashboard
+                </a>
+                . Choose Web API and Web Playback SDK.
+              </p>
+              <h4>2. Set the redirect address</h4>
+              <code>{uri}</code>
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(uri)
+                    hint('Redirect address copied')
+                  } catch {
+                    hint('Select and copy the address above')
+                  }
+                }}
+              >
+                <Copy />
+                Copy address
+              </button>
+              <h4>3. Enter your Client ID</h4>
+              <label>
+                Public Client ID
+                <input
+                  autoComplete="off"
+                  value={client}
+                  onChange={(e) => setClient(e.target.value.trim())}
+                  placeholder="32 characters · never a secret"
+                />
+              </label>
+            </div>
+          )}
+          <button
+            className="primary"
+            disabled={busy || !/^[a-z0-9]{32}$/i.test(client)}
+            onClick={() => void run(() => authorize(client, storage))}
+          >
+            Link Spotify profile
+          </button>
+        </details>
       )}
       {results.map((t) => (
         <button

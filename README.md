@@ -40,17 +40,44 @@ Developer mode includes an Integrations panel.
 
 ## AI Chat
 
-Open AI chat starts a separate conversation in Messages. Use the pencil to
-rename it, choose one of eight pictures or shuffle, and set a personality.
-FuZion picks the initial picture at random and saves the profile per account
-in this browser. Your AI name, personality and AI conversation go to the
-selected provider when you send. Friend and community messages stay separate.
+Select **Integrations → AI chat** in Developer mode to connect. Use the pencil
+in Messages to change the AI's name, personality or picture. The conversation
+stays available in both modes after reload. Disconnect unlinks it from your
+account. Clear chat only removes conversation history on this device.
 
-Switch between conversations or use Ctrl+K to return to AI Chat. Reloading,
-disconnecting or switching to Gamer clears the in-memory API key and history.
-The saved profile lets you reopen setup from Messages and reconnect.
+FuZion stores the provider label, model ID, display name and portrait on the
+account. The custom URL, key, personality and history are encrypted in browser
+storage using this profile's device key. Use only a trusted browser and a
+restricted key. Someone with access to your browser profile may use the key.
+Another device needs its own credentials. Clearing site data removes local
+history. Other devices check the account link on load and window focus.
+
+Requests go directly to the selected provider. They include the AI profile,
+a FuZion guide, the date, recent messages and short excerpts of older turns.
+For trend questions or when Trends is on, FuZion also supplies recent titles
+from Hacker News, Steam top sellers and English Wikipedia pageviews. The feeds
+receive no question text. Check the source links for details. This is a
+snapshot of popular topics, not a general web search.
+
+### Share AI with a friend
+
+- **Send setup** shares the provider label and model ID in an encrypted DM.
+  The recipient reviews the setup and supplies their own credentials or model.
+- **Offer live access** requires separate approval for the selected friend.
+  Keep the host tab open and active. Up to five prompts in 15 minutes use the
+  host's machine or paid provider quota. Both friends see the prompts and
+  replies in the DM. The provider receives the shared session's conversation
+  separately from the host's personal AI conversation. Select **Stop sharing**
+  to revoke early. Closing or reloading the host tab ends processing, though
+  an invite can remain visible until expiry. Use a model without privileged
+  tools or access to private files.
 
 ## Spotify setup
+
+Open **Integrations → Spotify**, paste a Spotify share link, select **Open
+player** and press Play. Save playlist links under **My playlists**. The
+embedded player works without setting up a Spotify developer app. For optional
+linked playback, expand **Link Spotify Premium**.
 
 Register FuZion in the [Spotify dashboard](https://developer.spotify.com/dashboard)
 with Web API and Web Playback SDK access and the exact redirect URI
@@ -118,6 +145,9 @@ apply the schema from [prisma/schema.prisma](prisma/schema.prisma) to it.
 npx prisma db push
 npm run dev
 ```
+
+For an existing installation that only needs the AI link table, use
+[prisma/assistant.sql](prisma/assistant.sql) and regenerate Prisma Client.
 
 Open [localhost:3000](http://localhost:3000) and sign in to add a friend.
 
