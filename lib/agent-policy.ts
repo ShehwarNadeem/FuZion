@@ -1,3 +1,13 @@
+export const sessionMinutes = [15, 30, 60, 120, 240, 480, 720, 1440]
+export const questionLimits = [5, 25, 50, 100, 200, 250, 500]
+export const maxCursor = 2 * Math.max(...questionLimits)
+export function durationLabel(minutes: number) {
+  return minutes < 60
+    ? minutes + ' minutes'
+    : minutes === 60
+      ? '1 hour'
+      : minutes / 60 + ' hours'
+}
 type Session = {
   hostId: string
   guestId: string

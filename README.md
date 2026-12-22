@@ -70,7 +70,7 @@ snapshot of popular topics, not a general web search.
 ### Share AI with a friend
 
 Choose **AI Chat → Share AI → Share live agent**. Pick a friend and a limit
-(5 questions in 15 minutes or 25 in one hour), approve usage and send the
+(5 to 500 questions and 15 minutes to 24 hours), approve usage and send the
 invite. Keep FuZion open on the hosting device with the model running.
 Your friend taps **Open agent chat** in the DM and can return from **Shared AI**
 in Messages. They can use another network without installing the model,

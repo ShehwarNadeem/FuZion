@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostOnline, mayWrite } from '../lib/agent-policy.ts'
+import {
+  hostOnline,
+  mayWrite,
+  questionLimits,
+  maxCursor,
+  sessionMinutes,
+} from '../lib/agent-policy.ts'
 
 const now = new Date(100000)
 const share = {
@@ -28,8 +34,20 @@ test('duplicate sends, skipped turns, expired sessions and offline hosts cannot 
   assert.equal(hostOnline(offline, now), false)
   assert.equal(mayWrite(offline, 'friend', 0, now), false)
 })
-test('both session sizes allow the final reply and block further prompts', () => {
-  for (const maxTurns of [5, 25]) {
+test('extended sessions allow every exchange through the final reply, then stop', () => {
+  assert.ok(questionLimits.includes(200) && questionLimits.includes(500))
+  assert.equal(maxCursor, 1000)
+  assert.ok(sessionMinutes.includes(1440))
+  for (const maxTurns of questionLimits) {
+    for (let i = 0; i < maxTurns * 2; i++)
+      assert.ok(
+        mayWrite(
+          { ...share, maxTurns, cursor: i },
+          i % 2 ? 'owner' : 'friend',
+          i,
+          now,
+        ),
+      )
     const cursor = 2 * maxTurns
     assert.ok(
       mayWrite(

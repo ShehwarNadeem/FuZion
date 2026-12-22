@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { maxCursor, questionLimits, sessionMinutes } from '@/lib/agent-policy'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { hostOnline, mayWrite } from '@/lib/agent-policy'
@@ -8,14 +9,18 @@ import { publish, validPacket } from '@/lib/events'
 
 export const preferredRegion = 'sin1'
 const id = z.string().uuid()
-const cursor = z.number().int().min(0).max(50)
+const cursor = z.number().int().min(0).max(maxCursor)
 const input = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('start'),
       peer: id,
       version: id,
-      limit: z.union([z.literal(5), z.literal(25)]),
+      limit: z.number().refine((n) => questionLimits.includes(n)),
+      minutes: z
+        .number()
+        .refine((n) => sessionMinutes.includes(n))
+        .optional(),
     })
     .strict(),
   z.object({ op: z.literal('sync'), id, cursor }).strict(),
@@ -65,7 +70,8 @@ export async function POST(req: Request) {
     await db.agentShare.deleteMany({ where: { expires: { lte: now } } })
     if ((await db.agentShare.count({ where: { hostId: me.id } })) >= 6)
       return fail(429)
-    const expires = Date.now() + (body.limit === 5 ? 15 : 60) * 60000
+    const expires =
+      Date.now() + (body.minutes ?? (body.limit === 5 ? 15 : 60)) * 60000
     const session = await db.agentShare.create({
       data: {
         id: randomUUID(),
@@ -113,18 +119,22 @@ export async function POST(req: Request) {
         where: access,
         data: { heartbeat: now },
       })
-    const packets =
-      body.cursor < row.cursor
-        ? (
-            await db.agentShare.findFirst({
-              where: access,
-              select: { packets: true },
-            })
-          )?.packets.slice(body.cursor, row.cursor)
-        : []
-    if (!packets) return fail(410)
+    // Slice in PostgreSQL. 32 packets fit below the response size limit
+    // even when every encrypted packet is at its maximum size.
+    const last = Math.min(body.cursor + 32, row.cursor)
+    let packets: string[] = []
+    if (body.cursor < last) {
+      const [page] = await db.$queryRaw<{ packets: string[] }[]>`
+        SELECT s.packets[${body.cursor + 1}::int:${last}::int] AS packets
+        FROM "AgentShare" s JOIN "Friendship" f ON f.id=s."friendshipId"
+        WHERE s.id=${body.id} AND f.accepted AND ${me.id} IN (s."hostId",s."guestId")
+      `
+      if (!page) return fail(410)
+      packets = page.packets
+    }
     return json({
       packets,
+      more: last < row.cursor,
       online: host || online,
       host: row.hostId,
       guest: row.guestId,

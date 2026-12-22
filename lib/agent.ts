@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { questionLimits } from './agent-policy'
 import { portraits, type Turn } from './assistant'
 import { encrypt, decrypt } from './private-chat'
 import type { Thread } from './social'
@@ -7,7 +8,7 @@ import type { Stream } from '@/components/live-chat'
 export const invite = z.object({
   id: z.string().uuid(),
   until: z.number().int(),
-  limit: z.union([z.literal(5), z.literal(25)]),
+  limit: z.number().refine((n) => questionLimits.includes(n)),
   name: z.string().trim().min(1).max(32),
   picture: z
     .number()
@@ -52,6 +53,7 @@ export async function sendTurn(
   await relay({ op: 'write', id: agent.id, cursor, packet })
 }
 type Update = {
+  more?: boolean
   packets: string[]
   online: boolean
   host: string
@@ -118,6 +120,11 @@ export function follow(
           role: answer ? 'assistant' : 'user',
           content: body.content,
         })
+      }
+      // Reach the live cursor before enabling another question or running the host model.
+      if (page.more && page.packets.length) {
+        again = true
+        return
       }
       report(page.online ? 'online' : 'offline')
     } catch (error) {

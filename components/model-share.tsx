@@ -2,7 +2,13 @@
 import { MessageText } from './message-text'
 import { useEffect, useState, useRef } from 'react'
 import { z } from 'zod'
-import { Bot, Radio, Share2 } from 'lucide-react'
+import { Bot, Radio, Share2, Check, ChevronDown, User } from 'lucide-react'
+import { Avatar } from './lobby'
+import {
+  durationLabel,
+  questionLimits,
+  sessionMinutes,
+} from '@/lib/agent-policy'
 import {
   Dialog,
   DialogContent,
@@ -98,7 +104,12 @@ export function useModelShare(
       'Agent access ended.',
     ).catch(() => {})
   }
-  async function share(peer: Thread, live: boolean, limit: 5 | 25) {
+  async function share(
+    peer: Thread,
+    live: boolean,
+    limit: number,
+    minutes: number,
+  ) {
     if (
       !connection ||
       !profile ||
@@ -117,6 +128,7 @@ export function useModelShare(
         peer: peer.id,
         version: link.version,
         limit,
+        minutes,
       })
       const info = {
         ...details,
@@ -248,6 +260,20 @@ export function useModelShare(
   return { status, sharing, show, grant, remaining, share, stop }
 }
 
+function Recipient({ person }: { person: Thread }) {
+  return (
+    <>
+      <Avatar p={person} />
+      <span className="recipientName">
+        <strong>{person.name}</strong>
+        <small>
+          {person.username ? '@' + person.username + ' · ' : ''}ID{' '}
+          {person.id.slice(0, 6)}
+        </small>
+      </span>
+    </>
+  )
+}
 export function ShareModel({
   sharing,
   friends,
@@ -258,8 +284,37 @@ export function ShareModel({
   connection: Connection
 }) {
   const [selected, pick] = useState('')
+  const [expanded, expand] = useState(false)
+  const [query, search] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const picker = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!expanded) return
+    const outside = (event: Event) => {
+      if (!picker.current?.contains(event.target as Node)) {
+        expand(false)
+        search('')
+      }
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+    }
+  }, [expanded])
+  const matches = friends.filter((f) =>
+    [f.name, f.username || '', f.id]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().replace(/^@/, '').toLowerCase()),
+  )
+  function closePicker() {
+    expand(false)
+    search('')
+    trigger.current?.focus()
+  }
   const [live, setLive] = useState(!sharing.grant)
-  const [limit, setLimit] = useState<5 | 25>(5)
+  const [limit, setLimit] = useState(5)
+  const [minutes, setMinutes] = useState(15)
   const [confirmed, approve] = useState(false)
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
@@ -271,30 +326,70 @@ export function ShareModel({
         if (!v && !busy) sharing.show(false)
       }}
     >
-      <DialogContent className="fz modal modelShare">
+      <DialogContent
+        className="fz modal modelShare"
+        onEscapeKeyDown={(event) => {
+          if (expanded) {
+            event.preventDefault()
+            closePicker()
+          }
+        }}
+      >
         <DialogTitle>Share your AI agent</DialogTitle>
         <DialogDescription>
           {providerFor(connection.url)} · {connection.model}
         </DialogDescription>
-        <label>
-          Share with
-          <select
-            value={selected}
-            onChange={(e) => {
-              pick(e.target.value)
-              approve(false)
-            }}
+        <div className="recipientPicker" ref={picker}>
+          <span>Share with</span>
+          <button
+            ref={trigger}
+            disabled={busy || !friends.length}
+            aria-expanded={expanded}
+            aria-controls="agentFriends"
+            onClick={() => (expanded ? closePicker() : expand(true))}
           >
-            <option value="">
-              {friends.length ? 'Choose a friend' : 'Add a friend first'}
-            </option>
-            {friends.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} · {f.id.slice(0, 6)}
-              </option>
-            ))}
-          </select>
-        </label>
+            {peer ? (
+              <Recipient person={peer} />
+            ) : (
+              <>
+                <User />
+                {friends.length ? 'Choose a friend' : 'Add a friend first'}
+              </>
+            )}
+            <ChevronDown />
+          </button>
+          {expanded && (
+            <div id="agentFriends">
+              <input
+                autoFocus
+                type="search"
+                aria-label="Find a friend"
+                placeholder="Search name or ID"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <div className="recipientList">
+                {matches.map((f) => (
+                  <button
+                    key={f.id}
+                    aria-current={selected === f.id}
+                    onClick={() => {
+                      pick(f.id)
+                      approve(false)
+                      closePicker()
+                    }}
+                  >
+                    <Recipient person={f} />
+                    {selected === f.id && <Check />}
+                  </button>
+                ))}
+                {!matches.length && (
+                  <small role="status">No matching friends</small>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
         <button
           aria-pressed={live}
           disabled={!!sharing.grant}
@@ -319,19 +414,42 @@ export function ShareModel({
               name, picture, personality and model. Keep this tab and your model
               running. They won’t need a key. You can stop anytime.
             </p>
-            <label>
-              Session limit
-              <select
-                value={limit}
-                onChange={(e) => {
-                  setLimit(e.target.value === '5' ? 5 : 25)
-                  approve(false)
-                }}
-              >
-                <option value="5">5 questions · 15 minutes</option>
-                <option value="25">25 questions · 1 hour</option>
-              </select>
-            </label>
+            <div className="shareLimits">
+              <label>
+                Questions
+                <select
+                  value={limit}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setLimit(Number(e.target.value))
+                    approve(false)
+                  }}
+                >
+                  {questionLimits.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Duration
+                <select
+                  value={minutes}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setMinutes(Number(e.target.value))
+                    approve(false)
+                  }}
+                >
+                  {sessionMinutes.map((n) => (
+                    <option key={n} value={n}>
+                      {durationLabel(n)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <small>
               Your device processes their messages. Model usage may cost money.
               Only share an agent without sensitive instructions, private files
@@ -344,7 +462,9 @@ export function ShareModel({
                 disabled={!peer}
                 onChange={(e) => approve(e.target.checked)}
               />{' '}
-              Allow {peer?.name || 'this friend'} to use my model and quota.
+              Allow {peer?.name || 'this friend'} to use my model for up to{' '}
+              {limit} questions or {durationLabel(minutes)}, whichever comes
+              first.
             </label>
           </>
         ) : (
@@ -362,7 +482,7 @@ export function ShareModel({
             if (!peer) return
             wait(true)
             try {
-              await sharing.share(peer, live, limit)
+              await sharing.share(peer, live, limit, minutes)
             } catch {
               warn(
                 'Could not send. Open FuZion on both devices, check your connection and try again.',
