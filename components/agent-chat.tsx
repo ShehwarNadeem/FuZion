@@ -1,5 +1,6 @@
 'use client'
 import { Actions, Media, useAttachment } from './ai-tools'
+import { SearchFailure } from '@/lib/ai-tools'
 import { MessageText } from './message-text'
 import { useCallback, useState, useRef, useEffect } from 'react'
 import { ArrowLeft, Radio, Send, Unplug } from 'lucide-react'
@@ -139,14 +140,20 @@ export function AgentChat({
     wait(true)
     warn('')
     try {
-      const question = input.prepare(draft)
+      const question = input.web
+        ? await input.search(draft)
+        : input.prepare(draft)
       await sendTurn(me, agent, turns.length, question.content, question)
       input.reset()
       type('')
       pinned.current = true
       await reader.current?.read()
-    } catch {
-      warn('Check the connection and the latest reply before retrying.')
+    } catch (e) {
+      warn(
+        e instanceof SearchFailure
+          ? e.message
+          : 'Check the connection and the latest reply before retrying.',
+      )
       void reader.current?.read()
     } finally {
       wait(false)
@@ -254,14 +261,16 @@ export function AgentChat({
       >
         <textarea
           rows={2}
-          maxLength={4000}
+          maxLength={input.web ? 220 : 4000}
           aria-label="Message shared agent"
           placeholder={
-            ready && input.data.draw
-              ? 'Describe an image…'
-              : ready
-                ? 'Message ' + agent.name
-                : label
+            ready && input.web
+              ? 'Search news, facts and images…'
+              : ready && input.data.draw
+                ? 'Describe an image…'
+                : ready
+                  ? 'Message ' + agent.name
+                  : label
           }
           value={draft}
           disabled={!ready}

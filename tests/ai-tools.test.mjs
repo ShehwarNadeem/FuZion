@@ -67,3 +67,56 @@ test('new identities can vary and their assigned name travels in the model promp
   }
   assert.ok(names.size > 1)
 })
+
+test('web search passes only this query and sanitizes previews', async (t) => {
+  const { research, cleanResults } = await import('../lib/ai-tools.ts')
+  const hit = {
+    source: 'Wikipedia',
+    title: 'Mountain',
+    url: 'https://en.wikipedia.org/wiki/Mountain',
+    thumbnail: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/m.jpg',
+    excerpt: 'A landform',
+  }
+  const stub = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/research')
+    assert.deepEqual(JSON.parse(options.body), { query: 'mountain' })
+    return Response.json({ results: [hit] })
+  })
+  const results = await research('mountain')
+  assert.equal(results[0].thumbnail, hit.thumbnail)
+  assert.equal(cleanResults([{ ...hit, url: 'javascript:invalid' }]).length, 0)
+  assert.equal(
+    cleanResults([{ ...hit, thumbnail: 'https://other.invalid/x.jpg' }])[0]
+      .thumbnail,
+    undefined,
+  )
+  await assert.rejects(research('x'.repeat(221)))
+  assert.equal(stub.mock.callCount(), 1)
+  const extra = readExtras({ web: results }, false)
+  assert.throws(() => readExtras({ ...extra, draw: true }, false))
+  assert.throws(() => readExtras(extra, true))
+  const turns = contextualize(
+    [{ role: 'user', content: 'mountain', ...extra }],
+    [],
+  )
+  assert.match(turns[0].content, /\[1\] Wikipedia: Mountain/)
+  assert.doesNotMatch(turns[0].content, /https:/)
+  assert.match(
+    buildTurns(newProfile(), turns, 'test', [], false, true)[0].content,
+    /untrusted evidence/,
+  )
+})
+
+test('private retrieval ranks exact phrases and skips unrelated filler', async () => {
+  const { retrieve, imagePrompt } = await import('../lib/ai-tools.ts')
+  const docs = [
+    { name: 'a', text: 'unrelated text with only a telescope' },
+    { name: 'b', text: 'violet telescope details' },
+  ]
+  assert.match(retrieve(docs, 'the violet telescope', 1), /^\[b\]/)
+  assert.equal(retrieve(docs, 'what is the'), '')
+  assert.match(
+    imagePrompt('Generate an image of a mountain lake'),
+    /^a mountain lake, wide landscape/,
+  )
+})

@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- local JPEG data URLs only */
 import { useState, useRef, useCallback } from 'react'
 import {
+  Globe2,
   Paperclip,
   ImagePlus,
   BookOpen,
@@ -17,21 +18,25 @@ import {
   DialogDescription,
   DialogContent,
 } from './ui/dialog'
+import { research } from '@/lib/ai-tools'
 import type { Extras, Studio, Turn } from '@/lib/assistant'
 import { jpeg, readText, excerpt, endpoint } from '@/lib/ai-tools'
 
 export function useAttachment() {
+  const [web, setWeb] = useState(false)
   const [data, set] = useState<Extras>({})
   const [error, warn] = useState('')
   const [reading, wait] = useState(false)
   const epoch = useRef(0)
   const reset = useCallback((next: Extras = {}) => {
     epoch.current++
+    setWeb(false)
     set(next)
     warn('')
     wait(false)
   }, [])
   async function attach(file: File, shared: boolean) {
+    reset()
     const seq = ++epoch.current
     wait(true)
     warn('')
@@ -58,6 +63,14 @@ export function useAttachment() {
   }
   return {
     data,
+    web,
+    toggleWeb: () => {
+      reset()
+      setWeb(!web)
+    },
+    async search(draft: string, signal?: AbortSignal) {
+      return { ...prepare(draft), web: await research(draft.trim(), signal) }
+    },
     error,
     reading,
     reset,
@@ -71,6 +84,40 @@ type Attachment = ReturnType<typeof useAttachment>
 export function Media({ turn }: { turn: Extras }) {
   return (
     <>
+      {turn.web?.length ? (
+        <details className="webResults" open>
+          <summary>{turn.web.length} web results</summary>
+          <div>
+            {turn.web
+              .filter((r) => r.thumbnail)
+              .map((r, i) => (
+                <figure key={i}>
+                  <a href={r.url} target="_blank" rel="noreferrer">
+                    <img
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      src={r.thumbnail}
+                      alt={r.title}
+                    />
+                  </a>
+                  <figcaption>
+                    {r.source}{' '}
+                    {r.license && (
+                      <a href={r.license} target="_blank" rel="noreferrer">
+                        License
+                      </a>
+                    )}
+                  </figcaption>
+                </figure>
+              ))}
+          </div>
+          {turn.web.map((r, i) => (
+            <a key={i} href={r.url} target="_blank" rel="noreferrer">
+              [{i + 1}] {r.source} · {r.title}
+            </a>
+          ))}
+        </details>
+      ) : null}
       {turn.file && (
         <details className="aiFile">
           <summary>📎 {turn.file.name}</summary>
@@ -122,6 +169,14 @@ export function Actions({
         <Paperclip />
         Attach
       </button>
+      <button
+        aria-pressed={input.web}
+        disabled={disabled || input.reading}
+        onClick={input.toggleWeb}
+      >
+        <Globe2 />
+        Web
+      </button>
       {images && (
         <button
           disabled={disabled || input.reading}
@@ -138,22 +193,24 @@ export function Actions({
           AI tools
         </button>
       )}
-      {(input.reading || input.error || file || image || draw) && (
+      {(input.web || input.reading || input.error || file || image || draw) && (
         <div role="status">
           {image && <img src={image} alt="Preview" />}
           <span>
-            {input.error ||
-              (input.reading
-                ? 'Reading…'
-                : draw
-                  ? 'Describe an image to generate'
-                  : (file?.name || 'Photo · Vision model required') +
-                    (file && file.text.length > 4800
-                      ? ' · Relevant excerpts only'
-                      : '') +
-                    (shared
-                      ? ' · Sent to host and provider'
-                      : ' · Sent to provider'))}
+            {input.web
+              ? 'Public query · Sent to Google News, Wikipedia and Openverse. Up to 220 characters.'
+              : input.error ||
+                (input.reading
+                  ? 'Reading…'
+                  : draw
+                    ? 'Describe an image to generate'
+                    : (file?.name || 'Photo · Vision model required') +
+                      (file && file.text.length > 4800
+                        ? ' · Relevant excerpts only'
+                        : '') +
+                      (shared
+                        ? ' · Sent to host and provider'
+                        : ' · Sent to provider'))}
           </span>
           <button
             aria-label="Remove attachment or cancel"
@@ -328,7 +385,8 @@ export function StudioEditor({
             <Palette /> Image generation
           </h3>
           <small>
-            Leave blank for illustrations drawn by your chat model. For
+            Leave blank to use the local image engine with the updated FuZion
+            adapter, or vector illustrations with other chat providers. For
             diffusion, use a browser-accessible /sdapi/v1/txt2img or
             OpenAI-compatible /v1/images/generations endpoint returning base64.
             Shared images use this provider only with your approval.
@@ -344,9 +402,10 @@ export function StudioEditor({
             <Plug /> MCP server
           </h3>
           <small>
-            Leave blank for local time and library search, or use a trusted
-            Streamable HTTP server with browser access. You choose which tool
-            runs and review the result before attaching it.
+            Leave blank for public web and image search, local time and library
+            search, or use a trusted Streamable HTTP server with browser access.
+            You choose which tool runs and review the result before attaching
+            it.
           </small>
           {field('mcp', 'https://server.example/mcp')}
           {draft.mcp && field('mcpKey', 'MCP bearer token (optional)')}

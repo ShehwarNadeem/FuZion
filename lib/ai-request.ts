@@ -21,7 +21,9 @@ export async function askModel(
   library: DocumentText[] = [],
 ): Promise<Turn> {
   const { url, model, token } = connection
-  const trending = forceTrends || wantsTrends(turns.at(-1)?.content || '')
+  const searched = !!turns.at(-1)?.web?.length
+  const trending =
+    !searched && (forceTrends || wantsTrends(turns.at(-1)?.content || ''))
   let sources: Source[] = []
   if (trending) {
     try {
@@ -37,6 +39,7 @@ export async function askModel(
     url,
     sources,
     trending,
+    searched,
   )
   const image = turns.at(-1)?.image
   const messages = image

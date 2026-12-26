@@ -198,7 +198,10 @@ export function useModelShare(
     const respond = async (turns: Turn[]) => {
       const controller = new AbortController()
       pending.current = controller
-      const timeout = setTimeout(() => controller.abort(), 120000)
+      const timeout = setTimeout(
+        () => controller.abort(),
+        turns.at(-1)?.draw ? 180000 : 120000,
+      )
       try {
         image = undefined
         const question = turns[turns.length - 1]

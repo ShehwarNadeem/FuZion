@@ -65,7 +65,28 @@ a FuZion guide, the date, recent messages and short excerpts of older turns.
 For trend questions or when Trends is on, FuZion also supplies recent titles
 from Hacker News, Steam top sellers and English Wikipedia pageviews. The feeds
 receive no question text. Check the source links for details. This is a
-snapshot of popular topics, not a general web search.
+snapshot of popular topics.
+
+Choose **Web** in AI Chat or Shared AI to search with the next message (up
+to 220 characters). FuZion sends search terms to Google News, Wikipedia and
+Openverse. Use public keywords only. The results include dated headlines,
+reference extracts and linked images where available. Open the numbered
+links to check the evidence. A shared search also sends the results to the
+host and their model. The search services receive no attachments, previous
+turns or private library entries.
+
+Under **AI tools**, leave the MCP URL empty to discover the built-in
+web_search, search_library and local_time tools. Add reference documents
+to retrieve relevant passages in personal chats. Private references stay
+out of shared sessions.
+
+Choose **Image** to generate new artwork. The updated Windows adapter uses
+the same authenticated loopback connection for Qwen and SD-Turbo. Its
+optional image route POST /v1/images/generations calls scripts/local-art.cjs
+with the local engine directory containing engine/sd-cli.exe, the SD-Turbo
+checkpoint sd_turbo.safetensors and the full TAESD weights taesd.safetensors.
+The image engine runs on demand on the CPU. An explicit image endpoint
+in AI tools takes priority. Hosts must enable images per shared session.
 
 ### Share AI with a friend
 

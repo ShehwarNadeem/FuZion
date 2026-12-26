@@ -1,3 +1,4 @@
+import { research, references } from './ai-tools'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -23,6 +24,16 @@ async function builtIn(library: DocumentText[]) {
         inputSchema: { type: 'object', properties: {} },
       },
       {
+        name: 'web_search',
+        description:
+          'Search Google News, Wikipedia and Openverse. Sends only the public query. Example {"query":"latest space news"}',
+        inputSchema: {
+          type: 'object',
+          properties: { query: { type: 'string' } },
+          required: ['query'],
+        },
+      },
+      {
         name: 'search_library',
         description:
           'Preview matches from your library. Enter {"query":"your topic"}.',
@@ -42,7 +53,13 @@ async function builtIn(library: DocumentText[]) {
         new Date().toLocaleString() +
         ' ' +
         Intl.DateTimeFormat().resolvedOptions().timeZone
-    else if (params.name === 'search_library' && typeof query === 'string')
+    else if (params.name === 'web_search' && typeof query === 'string') {
+      const hits = await research(query)
+      text =
+        references(hits) +
+        '\n' +
+        hits.map((h, i) => '[' + (i + 1) + '] ' + h.url).join('\n')
+    } else if (params.name === 'search_library' && typeof query === 'string')
       text = retrieve(library, query) || 'No matches.'
     else throw Error('Check tool arguments.')
     return { content: [{ type: 'text', text }] }

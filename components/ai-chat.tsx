@@ -1,5 +1,6 @@
 'use client'
 import { Actions, Media, StudioEditor, useAttachment } from './ai-tools'
+import { SearchFailure } from '@/lib/ai-tools'
 import { createArt } from '@/lib/ai-art'
 import { emptyStudio, type Studio } from '@/lib/assistant'
 import { MessageText } from './message-text'
@@ -62,6 +63,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
   const [studio, setStudio] = useState<Studio>(emptyStudio)
   const [draft, type] = useState('')
   const [error, warn] = useState('')
+  const [found, setFound] = useState<Turn>()
   const [partial, preview] = useState('')
   const [busy, wait] = useState(false)
   const reset = input.reset
@@ -71,6 +73,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     preview('')
     wait(false)
     reset()
+    setFound(undefined)
     setHistory([])
     type('')
     warn('')
@@ -297,6 +300,12 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     sound('send')
     warn('')
     try {
+      if (input.web) {
+        const results = await input.search(draft, controller.signal)
+        if (request.current !== controller) return
+        messages[messages.length - 1] = results
+        setFound(results)
+      }
       const reply = input.data.draw
         ? await createArt(
             connection,
@@ -328,22 +337,32 @@ export function useAssistant(id: string, notify: (message: string) => void) {
       warn(
         controller.signal.aborted
           ? 'Request stopped.'
-          : status === '401' && url === localAdapter
-            ? 'The local adapter needs its own key. Disconnect and use the FuZion adapter key for port 1235.'
-            : status
-              ? 'Provider returned ' +
-                status +
-                '. Check your model, API key and quota.'
-              : input.data.draw
-                ? 'Image generation failed. Check AI tools or try a simpler drawing.'
-                : input.data.image
-                  ? 'Photo request failed. Check that the model and endpoint support vision.'
-                  : 'Could not reach the model. Check the endpoint and browser access (CORS).',
+          : e instanceof SearchFailure
+            ? e.message
+            : input.data.draw && status === '429'
+              ? 'Image engine is busy. Wait for the current render to finish.'
+              : input.data.draw &&
+                  url === localAdapter &&
+                  !studio.imageUrl &&
+                  status !== '401'
+                ? 'Local image engine unavailable. Check the updated FuZion adapter and SD-Turbo installation.'
+                : status === '401' && url === localAdapter
+                  ? 'The local adapter needs its own key. Disconnect and use the FuZion adapter key for port 1235.'
+                  : status
+                    ? 'Provider returned ' +
+                      status +
+                      '. Check your model, API key and quota.'
+                    : input.data.draw
+                      ? 'Image engine unavailable. Check the local FuZion adapter or set an image endpoint in AI tools.'
+                      : input.data.image
+                        ? 'Photo request failed. Check that the model and endpoint support vision.'
+                        : 'Could not reach the model. Check the endpoint and browser access (CORS).',
       )
     } finally {
       clearTimeout(timeout)
       if (request.current === controller) {
         request.current = undefined
+        setFound(undefined)
         preview('')
         wait(false)
       }
@@ -372,6 +391,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     type,
     busy,
     partial,
+    found,
     error,
     send,
     stop: () => request.current?.abort(),
@@ -672,10 +692,20 @@ export function AIConversation({
           <>
             <article className="mine">
               <strong>You</strong>
-              <Media turn={ai.input.data} />
+              <Media turn={ai.found || ai.input.data} />
               <MessageText text={ai.draft} />
             </article>
-            {ai.partial ? (
+            {ai.input.web && !ai.found ? (
+              <article role="status">
+                <strong>{profile.name}</strong>
+                <p>Searching public sources…</p>
+              </article>
+            ) : ai.input.data.draw ? (
+              <article role="status">
+                <strong>{profile.name}</strong>
+                <p>Creating your image…</p>
+              </article>
+            ) : ai.partial ? (
               <article>
                 <strong>{profile.name}</strong>
                 <MessageText text={ai.partial} />
@@ -730,13 +760,15 @@ export function AIConversation({
           {ai.trends ? 'On' : ''}
         </button>
         <textarea
-          maxLength={8000}
+          maxLength={ai.input.web ? 220 : 8000}
           aria-label="AI message"
           rows={2}
           placeholder={
-            ai.input.data.draw
-              ? 'Describe an image…'
-              : 'Message ' + profile.name
+            ai.input.web
+              ? 'Search news, facts and images…'
+              : ai.input.data.draw
+                ? 'Describe an image…'
+                : 'Message ' + profile.name
           }
           value={ai.draft}
           disabled={busy}

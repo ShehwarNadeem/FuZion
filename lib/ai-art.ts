@@ -1,4 +1,6 @@
 import type { Connection, Profile, Studio, Turn } from './assistant'
+import { localAdapter } from './assistant'
+import { imagePrompt } from './ai-tools'
 import { askModel } from './ai-request'
 import { endpoint, jpeg } from './ai-tools'
 
@@ -46,8 +48,14 @@ export async function createArt(
   shared = false,
 ): Promise<Turn> {
   let image: string
-  if (studio.imageUrl) {
-    const url = endpoint(studio.imageUrl)
+  const local = !studio.imageUrl && connection.url === localAdapter
+  if (local || studio.imageUrl) {
+    const url = local
+      ? new URL('/v1/images/generations', localAdapter)
+      : endpoint(studio.imageUrl)
+    const key = local ? connection.token : studio.imageKey
+    const model = local ? 'fuzion/sd-turbo' : studio.imageModel
+    if (local) prompt = imagePrompt(prompt)
     const sd = url.pathname.endsWith('/sdapi/v1/txt2img')
     const response = await fetch(url, {
       method: 'POST',
@@ -57,18 +65,16 @@ export async function createArt(
       referrerPolicy: 'no-referrer',
       headers: {
         'Content-Type': 'application/json',
-        ...(studio.imageKey
-          ? { Authorization: 'Bearer ' + studio.imageKey }
-          : {}),
+        ...(key ? { Authorization: 'Bearer ' + key } : {}),
       },
       body: JSON.stringify(
         sd
           ? { prompt, width: 512, height: 512, steps: 20, batch_size: 1 }
           : {
               prompt,
-              model: studio.imageModel,
+              model,
               n: 1,
-              ...(!studio.imageModel.startsWith('gpt-image')
+              ...(!model.startsWith('gpt-image')
                 ? { response_format: 'b64_json' }
                 : {}),
             },
@@ -99,5 +105,13 @@ export async function createArt(
     )
     image = await renderArt(result.content, shared)
   }
-  return { role: 'assistant', content: 'Generated image', image }
+  return {
+    role: 'assistant',
+    content: local
+      ? 'Generated locally · SD-Turbo'
+      : studio.imageUrl
+        ? 'Generated image'
+        : 'Vector illustration',
+    image,
+  }
 }
