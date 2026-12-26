@@ -1,4 +1,5 @@
 'use client'
+import { Actions, Media, useAttachment } from './ai-tools'
 import { MessageText } from './message-text'
 import { useCallback, useState, useRef, useEffect } from 'react'
 import { ArrowLeft, Radio, Send, Unplug } from 'lucide-react'
@@ -93,6 +94,7 @@ export function AgentChat({
 }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [state, setState] = useState<State>('connecting')
+  const input = useAttachment()
   const [draft, type] = useState('')
   const [sending, wait] = useState(false)
   const [error, warn] = useState('')
@@ -133,11 +135,13 @@ export function AgentChat({
                 ? 'Question limit reached'
                 : 'Connected'
   async function send() {
-    if (!ready || !draft.trim()) return
+    if (!ready || !input.ready(draft)) return
     wait(true)
     warn('')
     try {
-      await sendTurn(me, agent, turns.length, draft.trim())
+      const question = input.prepare(draft)
+      await sendTurn(me, agent, turns.length, question.content, question)
+      input.reset()
       type('')
       pinned.current = true
       await reader.current?.read()
@@ -220,6 +224,7 @@ export function AgentChat({
         {turns.map((t, i) => (
           <article className={t.role === 'user' ? 'mine' : ''} key={i}>
             <strong>{t.role === 'user' ? 'You' : agent.name}</strong>
+            <Media turn={t} />
             <MessageText text={t.content} />
           </article>
         ))}
@@ -239,6 +244,7 @@ export function AgentChat({
           {error}
         </div>
       )}
+      <Actions input={input} shared disabled={!ready} images={!!agent.images} />
       <form
         className="compose assistantCompose"
         onSubmit={(e) => {
@@ -250,7 +256,13 @@ export function AgentChat({
           rows={2}
           maxLength={4000}
           aria-label="Message shared agent"
-          placeholder={ready ? 'Message ' + agent.name : label}
+          placeholder={
+            ready && input.data.draw
+              ? 'Describe an image…'
+              : ready
+                ? 'Message ' + agent.name
+                : label
+          }
           value={draft}
           disabled={!ready}
           onChange={(e) => type(e.target.value)}
@@ -269,7 +281,7 @@ export function AgentChat({
         <button
           aria-label="Send to agent"
           className="primary"
-          disabled={!ready || !draft.trim()}
+          disabled={!ready || !input.ready(draft)}
         >
           <Send />
         </button>

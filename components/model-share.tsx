@@ -24,6 +24,7 @@ import {
   type Turn,
   type Profile,
 } from '@/lib/assistant'
+import { createArt } from '@/lib/ai-art'
 import { askModel } from '@/lib/ai-request'
 import { api, type Thread, type ChatMessage } from '@/lib/social'
 import { encrypt } from '@/lib/private-chat'
@@ -109,6 +110,7 @@ export function useModelShare(
     live: boolean,
     limit: number,
     minutes: number,
+    images: boolean,
   ) {
     if (
       !connection ||
@@ -133,6 +135,7 @@ export function useModelShare(
       const info = {
         ...details,
         ...session,
+        images,
         name: profile.name,
         picture: profile.picture,
         limit,
@@ -177,12 +180,13 @@ export function useModelShare(
     // Keep a completed reply while retrying delivery. Never charge for the same prompt twice.
     let processed = 0,
       reply = '',
+      image: string | undefined,
       writing = false
     const deliver = async () => {
       if (!valid() || writing || !reply) return
       writing = true
       try {
-        await sendTurn(me, grant, processed, reply)
+        await sendTurn(me, grant, processed, reply, { image })
         reply = ''
         if (valid()) void reader.read()
       } catch {
@@ -196,12 +200,29 @@ export function useModelShare(
       pending.current = controller
       const timeout = setTimeout(() => controller.abort(), 120000)
       try {
-        const result = await askModel(
-          grant.connection,
-          grant.profile,
-          turns,
-          controller.signal,
-        )
+        image = undefined
+        const question = turns[turns.length - 1]
+        if (question.draw && !grant.images) {
+          reply = 'Image generation was not enabled for this session.'
+          void deliver()
+          return
+        }
+        const result = question.draw
+          ? await createArt(
+              grant.connection,
+              grant.profile,
+              ai.studio,
+              question.content,
+              controller.signal,
+              true,
+            )
+          : await askModel(
+              grant.connection,
+              grant.profile,
+              turns,
+              controller.signal,
+            )
+        image = result.image
         reply =
           result.content.length > 12000
             ? result.content.slice(0, 11999) + '…'
@@ -315,6 +336,7 @@ export function ShareModel({
   const [live, setLive] = useState(!sharing.grant)
   const [limit, setLimit] = useState(5)
   const [minutes, setMinutes] = useState(15)
+  const [images, allowImages] = useState(false)
   const [confirmed, approve] = useState(false)
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
@@ -374,6 +396,7 @@ export function ShareModel({
                     key={f.id}
                     aria-current={selected === f.id}
                     onClick={() => {
+                      allowImages(false)
                       pick(f.id)
                       approve(false)
                       closePicker()
@@ -458,6 +481,19 @@ export function ShareModel({
             <label className="agentConsent">
               <input
                 type="checkbox"
+                disabled={busy || !peer}
+                checked={images}
+                onChange={(e) => {
+                  allowImages(e.target.checked)
+                  approve(false)
+                }}
+              />
+              Allow image generation for this session. Each image uses one
+              question and may incur provider charges.
+            </label>
+            <label className="agentConsent">
+              <input
+                type="checkbox"
                 checked={confirmed}
                 disabled={!peer}
                 onChange={(e) => approve(e.target.checked)}
@@ -482,7 +518,7 @@ export function ShareModel({
             if (!peer) return
             wait(true)
             try {
-              await sharing.share(peer, live, limit, minutes)
+              await sharing.share(peer, live, limit, minutes, images)
             } catch {
               warn(
                 'Could not send. Open FuZion on both devices, check your connection and try again.',

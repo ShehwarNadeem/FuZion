@@ -1,3 +1,5 @@
+import { readExtras } from './ai-tools'
+import type { Extras } from './assistant'
 import { z } from 'zod'
 import { questionLimits } from './agent-policy'
 import { portraits, type Turn } from './assistant'
@@ -7,6 +9,7 @@ import type { Stream } from '@/components/live-chat'
 
 export const invite = z.object({
   id: z.string().uuid(),
+  images: z.boolean().optional(),
   until: z.number().int(),
   limit: z.number().refine((n) => questionLimits.includes(n)),
   name: z.string().trim().min(1).max(32),
@@ -42,14 +45,16 @@ export async function sendTurn(
   agent: RemoteAgent,
   cursor: number,
   content: string,
+  extras: Extras = {},
 ) {
   const packet = await encrypt(
     me,
     agent.peer,
     context(agent.id, cursor),
-    { content },
+    { content, ...readExtras(extras, cursor % 2 === 1) },
     true,
   )
+  if (packet.length > 95000) throw Error('size')
   await relay({ op: 'write', id: agent.id, cursor, packet })
 }
 type Update = {
@@ -116,7 +121,15 @@ export function follow(
           report('locked')
           return
         }
+        let extras: Extras
+        try {
+          extras = readExtras(body, answer)
+        } catch {
+          report('locked')
+          return
+        }
         turns.push({
+          ...extras,
           role: answer ? 'assistant' : 'user',
           content: body.content,
         })

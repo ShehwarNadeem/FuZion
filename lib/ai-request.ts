@@ -1,3 +1,5 @@
+import { contextualize } from './ai-tools'
+import type { DocumentText } from './assistant'
 import { readAnswer } from './stream-answer'
 import { localAdapter } from './assistant'
 import {
@@ -16,6 +18,7 @@ export async function askModel(
   signal: AbortSignal,
   forceTrends = false,
   progress?: (value: string) => void,
+  library: DocumentText[] = [],
 ): Promise<Turn> {
   const { url, model, token } = connection
   const trending = forceTrends || wantsTrends(turns.at(-1)?.content || '')
@@ -28,7 +31,27 @@ export async function askModel(
       /* The model is told when live data is unavailable. */
     }
   }
-  const messages = buildTurns(profile, turns, url, sources, trending)
+  const base = buildTurns(
+    profile,
+    contextualize(turns, library),
+    url,
+    sources,
+    trending,
+  )
+  const image = turns.at(-1)?.image
+  const messages = image
+    ? base.map((m, i) =>
+        i === base.length - 1
+          ? {
+              role: m.role,
+              content: [
+                { type: 'text', text: m.content },
+                { type: 'image_url', image_url: { url: image } },
+              ],
+            }
+          : m,
+      )
+    : base
   const request = (stream: boolean) =>
     fetch(url, {
       method: 'POST',

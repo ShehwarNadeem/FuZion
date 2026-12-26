@@ -1,7 +1,10 @@
 'use client'
+import { Actions, Media, StudioEditor, useAttachment } from './ai-tools'
+import { createArt } from '@/lib/ai-art'
+import { emptyStudio, type Studio } from '@/lib/assistant'
 import { MessageText } from './message-text'
 
-import { useRef, useState, useEffect, useMemo } from 'react'
+import { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import {
   ArrowLeft,
   Bot,
@@ -55,19 +58,23 @@ export function useAssistant(id: string, notify: (message: string) => void) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [connection, setConnection] = useState<Connection | null>(null)
   const [history, setHistory] = useState<Turn[]>([])
+  const input = useAttachment()
+  const [studio, setStudio] = useState<Studio>(emptyStudio)
   const [draft, type] = useState('')
   const [error, warn] = useState('')
   const [partial, preview] = useState('')
   const [busy, wait] = useState(false)
-  function clear() {
+  const reset = input.reset
+  const clear = useCallback(() => {
     request.current?.abort()
     request.current = undefined
     preview('')
     wait(false)
+    reset()
     setHistory([])
     type('')
     warn('')
-  }
+  }, [reset])
   useEffect(() => {
     let alive = true
     let epoch = 0
@@ -134,6 +141,8 @@ export function useAssistant(id: string, notify: (message: string) => void) {
       active.current = row?.version
       setLink(row)
       if (prior) clear()
+      setStudio(saved?.studio || emptyStudio)
+      reset()
       setConnection(saved?.connection || null)
       setHistory(saved?.history || [])
       const profile = readProfile(saved?.profile)
@@ -164,12 +173,17 @@ export function useAssistant(id: string, notify: (message: string) => void) {
       window.removeEventListener('focus', refresh)
       window.removeEventListener('storage', update)
     }
-  }, [id, storage, cache, notify])
+  }, [id, storage, cache, notify, clear, reset])
   useEffect(() => {
     if (!link || !connection || !profile || active.current !== link.version)
       return
     let alive = true
-    void assistantVault(id, link.version, { connection, profile, history })
+    void assistantVault(id, link.version, {
+      connection,
+      profile,
+      history,
+      studio,
+    })
       .then(() => {
         if (alive) setOffline(false)
       })
@@ -179,7 +193,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     return () => {
       alive = false
     }
-  }, [id, link, connection, profile, history])
+  }, [id, link, connection, profile, history, studio])
   async function change(
     op: 'link' | 'reconnect' | 'profile' | 'disconnect',
     data: Link,
@@ -211,6 +225,7 @@ export function useAssistant(id: string, notify: (message: string) => void) {
       setConnection(null)
       setProfile(null)
       setLink(null)
+      setStudio(emptyStudio)
       setPreset(null)
       setOffline(false)
       localStorage.removeItem(storage)
@@ -267,33 +282,44 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     }
   }
   async function send() {
-    if (!draft.trim() || request.current || !profile || !connection) return
+    if (!input.ready(draft) || request.current || !profile || !connection)
+      return
     const { url } = connection
-    const messages: Turn[] = [
-      ...history,
-      { role: 'user', content: draft.trim() },
-    ]
+    const messages: Turn[] = [...history, input.prepare(draft)]
     const controller = new AbortController()
     request.current = controller
-    const timeout = setTimeout(() => controller.abort(), 90000)
+    const timeout = setTimeout(
+      () => controller.abort(),
+      input.data.draw ? 180000 : 90000,
+    )
     wait(true)
     preview('')
     sound('send')
     warn('')
     try {
-      const reply = await askModel(
-        connection,
-        profile,
-        messages,
-        controller.signal,
-        trends,
-        (chunk) => {
-          if (request.current === controller) preview(chunk)
-        },
-      )
+      const reply = input.data.draw
+        ? await createArt(
+            connection,
+            profile,
+            studio,
+            draft.trim(),
+            controller.signal,
+          )
+        : await askModel(
+            connection,
+            profile,
+            messages,
+            controller.signal,
+            trends,
+            (chunk) => {
+              if (request.current === controller) preview(chunk)
+            },
+            studio.library,
+          )
       if (request.current !== controller) return
       sound('reply')
       setHistory([...messages, reply])
+      input.reset()
       type('')
     } catch (e) {
       if (request.current !== controller) return
@@ -308,7 +334,11 @@ export function useAssistant(id: string, notify: (message: string) => void) {
               ? 'Provider returned ' +
                 status +
                 '. Check your model, API key and quota.'
-              : 'Could not reach the model. Check the endpoint and browser access (CORS).',
+              : input.data.draw
+                ? 'Image generation failed. Check AI tools or try a simpler drawing.'
+                : input.data.image
+                  ? 'Photo request failed. Check that the model and endpoint support vision.'
+                  : 'Could not reach the model. Check the endpoint and browser access (CORS).',
       )
     } finally {
       clearTimeout(timeout)
@@ -320,6 +350,9 @@ export function useAssistant(id: string, notify: (message: string) => void) {
     }
   }
   return {
+    studio,
+    setStudio,
+    input,
     link,
     ready,
     saving,
@@ -510,6 +543,7 @@ export function AIConversation({
   back: () => void
 }) {
   const { profile, connection, busy, history } = ai
+  const [tools, openTools] = useState(false)
   const [edit, setEdit] = useState(false)
   const feed = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -616,6 +650,7 @@ export function AIConversation({
         {history.map((turn, i) => (
           <article className={turn.role === 'user' ? 'mine' : ''} key={i}>
             <strong>{turn.role === 'user' ? 'You' : profile.name}</strong>
+            <Media turn={turn} />
             <MessageText text={turn.content} />
             {turn.sources && (
               <details className="aiSources">
@@ -637,6 +672,7 @@ export function AIConversation({
           <>
             <article className="mine">
               <strong>You</strong>
+              <Media turn={ai.input.data} />
               <MessageText text={ai.draft} />
             </article>
             {ai.partial ? (
@@ -667,6 +703,15 @@ export function AIConversation({
           Older turns compacted for the model · Full history on this device
         </small>
       )}
+      <Actions input={ai.input} disabled={busy} tools={() => openTools(true)} />
+      {tools && (
+        <StudioEditor
+          studio={ai.studio}
+          save={ai.setStudio}
+          close={() => openTools(false)}
+          attach={ai.input.reset}
+        />
+      )}
       <form
         className="compose assistantCompose"
         onSubmit={(e) => {
@@ -688,7 +733,11 @@ export function AIConversation({
           maxLength={8000}
           aria-label="AI message"
           rows={2}
-          placeholder={'Message ' + profile.name}
+          placeholder={
+            ai.input.data.draw
+              ? 'Describe an image…'
+              : 'Message ' + profile.name
+          }
           value={ai.draft}
           disabled={busy}
           onChange={(e) => ai.type(e.target.value)}
@@ -711,7 +760,7 @@ export function AIConversation({
         ) : (
           <button
             className="primary"
-            disabled={!ai.draft.trim()}
+            disabled={!ai.input.ready(ai.draft)}
             aria-label="Send"
           >
             <Send />
