@@ -1,0 +1,93 @@
+name: Build FuZion Android APK
+
+on:
+  push:
+    branches:
+      - mobile-app
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Prepare fuzion.apk
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk fuzion.apk
+          ls -lh fuzion.apk
+          sha256sum fuzion.apk | tee fuzion.apk.sha256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzion-apk
+          path: |
+            mobile/fuzion.apk
+            mobile/fuzion.apk.sha256
+
+      - name: Publish fuzion.apk to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(awk '{print $1}' fuzion.apk.sha256)
+          {
+            echo "Direct Android APK build of **FuZion Mobile** connected to \`https://fuzion-chat.vercel.app\`."
+            echo
+            echo "- **File:** \`fuzion.apk\`"
+            echo "- **SHA-256:** \`$SHA\`"
+            echo "- **Signing:** Debug-signed release build (enable **Install unknown apps** for your browser when installing)"
+            echo
+            echo "### Install on Android"
+            echo "1. Tap \`fuzion.apk\` under **Assets** below to download."
+            echo "2. Open the downloaded file."
+            echo "3. Allow installation from unknown sources if prompted, then tap **Install**."
+          } > release_notes.md
+
+          if gh release view mobile-latest --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload mobile-latest fuzion.apk --repo "${{ github.repository }}" --clobber
+            gh release edit mobile-latest --repo "${{ github.repository }}" --title "FuZion Mobile (Android APK)" --notes-file release_notes.md
+          else
+            gh release create mobile-latest fuzion.apk --repo "${{ github.repository }}" --target "${{ github.ref_name }}" --prerelease --title "FuZion Mobile (Android APK)" --notes-file release_notes.md
+          fi
